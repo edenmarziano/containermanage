@@ -123,6 +123,9 @@ allocproc(void)
 found:
 	p->pid   = allocpid();
 	p->state = USED;
+	for (int i = 0; i < NOMUX; i++) {
+		p->muxes[i] = 0; 
+	}
 
 	// Allocate a trapframe page.
 	if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
@@ -169,6 +172,9 @@ freeproc(struct proc *p)
 	p->chan      = 0;
 	p->killed    = 0;
 	p->xstate    = 0;
+	for (int i = 0; i < NOMUX; i++) {
+		p->muxes[i] = 0; 
+	}
 	p->state     = UNUSED;
 }
 
@@ -347,6 +353,7 @@ exit(int status)
 		}
 	}
 
+	muxcleanup(p); 
 	begin_op();
 	iput(p->cwd);
 	end_op();

@@ -89,3 +89,24 @@ sys_uptime(void)
 	release(&tickslock);
 	return xticks;
 }
+
+uint64 sys_mutex_create(void) {
+	char name[MUX_NAMELEN];
+	uint64 addr; 
+
+	argaddr(0, &addr);
+	if (addr == 0) {
+		return -1; 
+	}
+	if (argstr(0, name, MUX_NAMELEN) < 0 || name[0] == 0) {
+		return -1; 
+	}
+	return muxcreate(name); 
+}
+
+uint64 sys_mutex_delete(void) {
+	int id; 
+
+	argint(0, &id);
+	return muxdelete(id);
+}

@@ -22,6 +22,8 @@ int   getpid(void);
 char *sbrk(int);
 int   sleep(int);
 int   uptime(void);
+int   mutex_create(char*);
+int   mutex_delete(int);
 
 // ulib.c
 int   stat(const char *, struct stat *);

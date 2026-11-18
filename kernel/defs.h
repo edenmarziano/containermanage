@@ -17,6 +17,12 @@ void        bwrite(struct buf *);
 void        bpin(struct buf *);
 void        bunpin(struct buf *);
 
+//mutex.c
+void muxinit(void); 
+int muxcreate(char*);
+int muxdelete(int);
+void muxcleanup(struct proc *); 
+
 // console.c
 void consoleinit(void);
 void consoleintr(int);
