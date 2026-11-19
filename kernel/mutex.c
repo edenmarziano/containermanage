@@ -8,60 +8,101 @@
 #include "defs.h"
 
 struct mutex {
-    char name[MUX_NAMELEN];
-    int refcnt; 
-}
+    char name[MUX_NAMELEN]; // name for mutex 
+    int refcnt; // slot free when = 0 
+}; 
 
+// global table of all mutexes in system 
 static struct mtable {
-    struct spinlock lock; 
-    struct mutex mux[MUX_MAXNUM]; 
-}
+    struct spinlock lock; // spinlock guarding accesses to mux 
+    struct mutex mux[MUX_MAXNUM]; // array of all mutexes the kernel can hold 
+} mtable; 
 
 void muxinit(void) {
-    initlock(&mtable.lock, "mtable"); 
+    initlock(&mtable.lock, "mtable"); // set up tables spinlock 
 }
 
+// returns process mutex id 
 int muxcreate(char *name) {
-    struct proc *p = myproc();
-    int i; 
-    int slot = -1; 
-    int freeslot = -1; 
-    int freeid = -1; 
+    struct proc *p = myproc(); // calling process 
+    int slot = -1; // index in mtable.mux of a mutex with this name 
+    int freeslot = -1; // index of first unused entry in mtable.mux 
+    int freeid = -1; // first unused id in the processes own table 
 
-    acquire(&mtable.lock); 
+    acquire(&mtable.lock); // lock the global table while reading 
 
+    // go through global table for name match and free entry 
     for (int i = 0; i < MUX_MAXNUM; i++) {
-        if (mtable.mux[i].refcnt == 0) {
-            if (freeslot < 0){
+        if (mtable.mux[i].refcnt == 0) { // unused entry 
+            if (freeslot < 0){ // save first free slot 
                 freeslot = i; 
+            }
+        } else if (strncmp(mtable.mux[i].name, name, MUX_NAMELEN) == 0) {
+            slot = i; // mutex with this name already exists 
+        }
+    }
+
+    // if mutex exists, check if the process already has it 
+    if (slot >= 0) {
+        for (int i = 0; i < NOMUX; i++) {
+            if (p->muxes[i] == &mtable.mux[slot]) { // process already points at it 
+                release(&mtable.lock); // done with the table 
+                return i;  // return the id it already has 
             }
         }
     }
 
+    // find unused id in process table 
+    for (int i = 0; i < NOMUX; i++) {
+        if (p->muxes[i] == 0) { // id unused 
+            freeid = i; 
+            break; 
+        }
+    }
+    if (freeid < 0) { // process already has NOMUX mutexes 
+        release(&mtable.lock);
+        return -1; 
+    }
+
+    // if no mutex has this name yet, claim a global entry for it 
+    if (slot < 0) {
+        if (freeslot < 0) { // global table is full 
+            release(&mtable.lock);
+            return -1; 
+        }
+        slot = freeslot; // use free entry found 
+        safestrcpy(mtable.mux[slot].name, name, MUX_NAMELEN); // store the name 
+    }
+
+    // record new reference 
+    mtable.mux[slot].refcnt++; 
+    p->muxes[freeid] = &mtable.mux[slot];
+    release(&mtable.lock);
+    return freeid; // id the process will use 
 }
 
 static void muxrelease(struct proc *p, int id) {
 
-    struct mutex *m = p->muxes[id];
+    struct mutex *m = p->muxes[id]; // global mutex for this id 
 
-    p->muxes[id] = 0; 
+    p->muxes[id] = 0;  // id is unused for the process 
     if (--m->refcnt == 0) {
-        memset(m, 0, sizeof(*m)); 
+        memset(m, 0, sizeof(*m)); // clear entry so the slot is free 
     }
 }
 
 int muxdelete(int id) {
-    struct proc *p = myproc(); 
+    struct proc *p = myproc(); // calling process 
 
-    if (id < 0 || id >= NOMUX ) {
+    if (id < 0 || id >= NOMUX ) { // id outside per process table 
         return -1; 
     }
-    acquire(&mtable.lock); 
-    if (p->muxes[id] == 0) {
+    acquire(&mtable.lock); // lock the table before reading 
+    if (p->muxes[id] == 0) { // id was never created or already deleted 
         release(&mtable.lock);
         return -1; 
     }
-    muxrelease(p, id); 
+    muxrelease(p, id); // drop reference 
     release(&mtable.lock);
     return 0; 
 }
@@ -69,10 +110,10 @@ int muxdelete(int id) {
 void muxcleanup(struct proc *p) {
     int id;
 
-    acquire(&mtable.lock);
+    acquire(&mtable.lock); // hold the lock 
     for (id = 0; id < NOMUX; id++) {
-        if (p->muxes[id]) {
-            muxrelease(p, id); 
+        if (p->muxes[id]) { // skip unused ids 
+            muxrelease(p, id); // drop reference 
         }
     }
     release(&mtable.lock); 
