@@ -89,3 +89,37 @@ sys_uptime(void)
 	release(&tickslock);
 	return xticks;
 }
+
+//copy the shared memory name (argument 0) into buf returns -1 if the name is NUL or a bad pointer or empty, or too long
+static int
+argshmname(char *buf)
+{
+	uint64 addr;
+
+	argaddr(0, &addr);
+	if (addr == 0) return -1;
+	if (argstr(0, buf, SHM_NAMELEN) < 0) return -1;
+	if (buf[0] == 0) return -1;
+	return 0;
+}
+
+//char *shm_get(char *name)
+//address of the shared page or 0 on error
+uint64
+sys_shm_get(void)
+{
+	char name[SHM_NAMELEN];
+
+	if (argshmname(name) < 0) return 0;
+	return shmget(name);
+}
+
+//int shm_rem(char *name)
+uint64
+sys_shm_rem(void)
+{
+	char name[SHM_NAMELEN];
+
+	if (argshmname(name) < 0) return -1;
+	return shmrem(name);
+}

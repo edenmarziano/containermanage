@@ -22,6 +22,8 @@ int   getpid(void);
 char *sbrk(int);
 int   sleep(int);
 int   uptime(void);
+char *shm_get(char *);
+int   shm_rem(char *);
 
 // ulib.c
 int   stat(const char *, struct stat *);

@@ -27,6 +27,7 @@ main()
 		binit();            // buffer cache
 		iinit();            // inode table
 		fileinit();         // file table
+		shminit();          // shared memory table
 		virtio_disk_init(); // emulated hard disk
 		userinit();         // first user process
 		__sync_synchronize();

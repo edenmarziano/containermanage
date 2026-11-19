@@ -1,0 +1,360 @@
+// Tests for shared memory (shm_get / shm_rem) level 0 and level 1
+//shmtest(run level 0 and level 1)
+//shmtest N(run only level N (0 or 1))
+
+#include "kernel/types.h"
+#include "kernel/stat.h"
+#include "kernel/param.h"
+#include "user/user.h"
+
+#define PGSIZE 4096
+
+static int failures;
+
+static void
+check(char *what, int ok)
+{
+	if (ok) {
+		printf("  pass: %s\n", what);
+	} else {
+		printf("  FAIL: %s\n", what);
+		failures++;
+	}
+}
+
+// Build a name like "<prefix><n>" into buf (xv6 has no sprintf).
+static char *
+mkname(char *buf, char *prefix, int n)
+{
+	int  len = strlen(prefix);
+	char digits[12];
+	int  d = 0;
+
+	strcpy(buf, prefix);
+	if (n == 0) digits[d++] = '0';
+	while (n > 0) {
+		digits[d++] = '0' + n % 10;
+		n /= 10;
+	}
+	while (d > 0) buf[len++] = digits[--d];
+	buf[len] = 0;
+	return buf;
+}
+
+// Wait for one child and return its exit status.
+static int
+waitstatus(void)
+{
+	int st = -100;
+	wait(&st);
+	return st;
+}
+
+// ------------- Level 0: system calls and kernel tracking -------------
+
+static void
+t_basic(void)
+{
+	printf("shm_get maps a zeroed, writable page; shm_rem removes it\n");
+	char *p = shm_get("basic");
+	check("shm_get returns an address", p != 0);
+	if (p == 0) return;
+
+	int zero = 1;
+	for (int i = 0; i < PGSIZE; i++)
+		if (p[i] != 0) zero = 0;
+	check("new page is all zeros", zero);
+
+	for (int i = 0; i < PGSIZE; i++) p[i] = i % 251;
+	int same = 1;
+	for (int i = 0; i < PGSIZE; i++)
+		if (p[i] != (char)(i % 251)) same = 0;
+	check("all 4096 bytes can be written and read back", same);
+
+	check("shm_rem returns 0", shm_rem("basic") == 0);
+	check("second shm_rem returns -1", shm_rem("basic") == -1);
+}
+
+static void
+t_bad_args(void)
+{
+	printf("bad names and pointers\n");
+	char longname[SHM_NAMELEN + 1];
+	char maxname[SHM_NAMELEN];
+
+	for (int i = 0; i < SHM_NAMELEN; i++) longname[i] = 'x';
+	longname[SHM_NAMELEN] = 0; // one character too long
+	for (int i = 0; i < SHM_NAMELEN - 1; i++) maxname[i] = 'y';
+	maxname[SHM_NAMELEN - 1] = 0; // longest allowed name
+
+	check("shm_get(NULL) returns NULL", shm_get(0) == 0);
+	check("shm_get(\"\") returns NULL", shm_get("") == 0);
+	check("too-long name returns NULL", shm_get(longname) == 0);
+	check("unmapped pointer returns NULL", shm_get((char *)0x7ffff000) == 0);
+	check("longest allowed name works", shm_get(maxname) != 0);
+	check("and can be removed", shm_rem(maxname) == 0);
+
+	check("shm_rem(NULL) returns -1", shm_rem(0) == -1);
+	check("shm_rem(\"\") returns -1", shm_rem("") == -1);
+	check("shm_rem of unmapped pointer returns -1", shm_rem((char *)0x7ffff000) == -1);
+	check("shm_rem of a name never mapped returns -1", shm_rem("nothere") == -1);
+}
+
+static void
+t_names(void)
+{
+	printf("a name is tracked once per process\n");
+	char *a = shm_get("same");
+	char *b = shm_get("same");
+	check("same name twice gives the same address", a != 0 && a == b);
+	check("one shm_rem removes it", shm_rem("same") == 0);
+
+	a = shm_get("d1");
+	b = shm_get("d2");
+	check("different names give different addresses", a != 0 && b != 0 && a != b);
+	if (a && b) {
+		a[0] = 1;
+		b[0] = 2;
+		check("different names are different pages", a[0] == 1 && b[0] == 2);
+	}
+	shm_rem("d1");
+	shm_rem("d2");
+}
+
+static void
+t_proc_limit(void)
+{
+	printf("per-process limit (NOSHM = %d)\n", NOSHM);
+	char  name[16];
+	char *addrs[NOSHM];
+	int   ok = 1;
+
+	for (int i = 0; i < NOSHM; i++) {
+		addrs[i] = shm_get(mkname(name, "lim", i));
+		if (addrs[i] == 0) ok = 0;
+	}
+	check("can map NOSHM regions", ok);
+	int diff = 1;
+	for (int i = 0; i < NOSHM; i++)
+		for (int j = i + 1; j < NOSHM; j++)
+			if (addrs[i] == addrs[j]) diff = 0;
+	check("all NOSHM addresses are different", diff);
+	check("one more region returns NULL", shm_get("onemore") == 0);
+	check("a name already mapped still works", shm_get("lim0") == addrs[0]);
+
+	int remok = 1;
+	for (int i = 0; i < NOSHM; i++)
+		if (shm_rem(mkname(name, "lim", i)) != 0) remok = 0;
+	check("all of them can be removed", remok);
+	check("can map again after removing", shm_get("onemore") != 0);
+	shm_rem("onemore");
+}
+
+static void
+t_global_limit(void)
+{
+	printf("system-wide limit (SHM_MAXNUM = %d)\n", SHM_MAXNUM);
+	int  nchild = (SHM_MAXNUM + NOSHM - 1) / NOSHM;
+	int  ready[2], go[2];
+	char name[16], c;
+
+	pipe(ready);
+	pipe(go);
+	for (int k = 0; k < nchild; k++) {
+		if (fork() == 0) {
+			int ok    = 1;
+			int first = k * NOSHM;
+			int last  = first + NOSHM;
+			if (last > SHM_MAXNUM) last = SHM_MAXNUM;
+			for (int i = first; i < last; i++)
+				if (shm_get(mkname(name, "g", i)) == 0) ok = 0;
+			write(ready[1], ok ? "y" : "n", 1);
+			read(go[0], &c, 1); // hold the regions until the parent is done
+			for (int i = first; i < last; i++) shm_rem(mkname(name, "g", i));
+			exit(0);
+		}
+	}
+	int allok = 1;
+	for (int k = 0; k < nchild; k++) {
+		read(ready[0], &c, 1);
+		if (c != 'y') allok = 0;
+	}
+	check("children together map SHM_MAXNUM regions", allok);
+	check("a new name returns NULL when the table is full", shm_get("overflow") == 0);
+	check("an existing name still works when the table is full", shm_get("g0") != 0);
+	shm_rem("g0");
+
+	for (int k = 0; k < nchild; k++) write(go[1], "x", 1);
+	for (int k = 0; k < nchild; k++) waitstatus();
+	check("a new name works once the regions are removed", shm_get("overflow") != 0);
+	shm_rem("overflow");
+	close(ready[0]);
+	close(ready[1]);
+	close(go[0]);
+	close(go[1]);
+}
+
+static void
+t_sbrk(void)
+{
+	printf("shm_get and sbrk do not overlap\n");
+	char *s1 = shm_get("sb1");
+	char *h  = sbrk(PGSIZE);
+	char *s2 = shm_get("sb2");
+
+	check("shm_get, sbrk, shm_get all succeed", s1 != 0 && h != (char *)-1 && s2 != 0);
+	if (s1 == 0 || h == (char *)-1 || s2 == 0) return;
+	check("heap page does not overlap shared pages",
+	      (h + PGSIZE <= s1 || h >= s1 + PGSIZE) && (h + PGSIZE <= s2 || h >= s2 + PGSIZE));
+	s1[0] = 1;
+	h[0]  = 2;
+	s2[0] = 3;
+	check("writes to each stay separate", s1[0] == 1 && h[0] == 2 && s2[0] == 3);
+	sbrk(-PGSIZE);
+	check("shrinking the heap leaves shared pages intact", s1[0] == 1 && s2[0] == 3);
+	shm_rem("sb1");
+	shm_rem("sb2");
+}
+
+// ------------- Level 1: sharing between two processes -------------
+
+static void
+t_share_two_procs(void)
+{
+	printf("two separate processes share a page by name\n");
+	int  a2b[2], b2a[2];
+	char c;
+
+	pipe(a2b);
+	pipe(b2a);
+	if (fork() == 0) { // process A
+		int *p = (int *)shm_get("pair");
+		if (p == 0) exit(1);
+		p[0] = 42;
+		write(a2b[1], "x", 1); // tell B we wrote
+		read(b2a[0], &c, 1);   // wait for B's answer
+		int ok = (p[0] == 43);
+		shm_rem("pair");
+		exit(ok ? 0 : 1);
+	}
+	if (fork() == 0) {           // process B
+		read(a2b[0], &c, 1); // wait for A
+		int *p = (int *)shm_get("pair");
+		if (p == 0) exit(1);
+		int ok = (p[0] == 42);
+		p[0]   = 43;
+		shm_rem("pair");
+		write(b2a[1], "x", 1);
+		exit(ok ? 0 : 1);
+	}
+	int s1 = waitstatus();
+	int s2 = waitstatus();
+	check("each process sees the other's write", s1 == 0 && s2 == 0);
+	close(a2b[0]);
+	close(a2b[1]);
+	close(b2a[0]);
+	close(b2a[1]);
+}
+
+static void
+t_refcount(void)
+{
+	printf("page is freed only when the last process removes it\n");
+	int  go[2];
+	char c;
+
+	pipe(go);
+	if (fork() == 0) { // forked before the parent maps anything
+		read(go[0], &c, 1);
+		char *q  = shm_get("rc");
+		int   ok = (q != 0 && q[0] == 5);
+		shm_rem("rc");
+		q  = shm_get("rc"); // parent still has it: same data
+		ok = ok && q != 0 && q[0] == 5;
+		shm_rem("rc");
+		exit(ok ? 0 : 1);
+	}
+	char *p = shm_get("rc");
+	if (p) p[0] = 5;
+	write(go[1], "x", 1);
+	check("other process's rem does not free the page", waitstatus() == 0);
+	check("this process still sees its data", p != 0 && p[0] == 5);
+	shm_rem("rc");
+	p = shm_get("rc");
+	check("after the last rem, the name gives a fresh zeroed page", p != 0 && p[0] == 0);
+	shm_rem("rc");
+	close(go[0]);
+	close(go[1]);
+}
+
+static void
+t_rem_unmaps(void)
+{
+	printf("shm_rem really unmaps the page\n");
+	if (fork() == 0) {
+		volatile char *p = shm_get("gone");
+		if (p == 0) exit(1);
+		p[0] = 1;
+		if (shm_rem("gone") != 0) exit(1);
+		printf("  (a usertrap message is expected next)\n");
+		p[0] = 2; // must fault and kill this process
+		exit(0);
+	}
+	check("touching removed memory kills the process", waitstatus() == -1);
+}
+
+static void
+t_syscall_io(void)
+{
+	printf("system calls can read and write shared pages\n");
+	char *src = shm_get("io1");
+	char *dst = shm_get("io2");
+	int   fd[2];
+
+	if (src == 0 || dst == 0) {
+		check("shm_get", 0);
+		return;
+	}
+	strcpy(src, "hello");
+	pipe(fd);
+	write(fd[1], src, 6); // kernel copies out of a shared page
+	read(fd[0], dst, 6);  // kernel copies into a shared page
+	check("pipe write/read through shared pages", strcmp(dst, "hello") == 0);
+	close(fd[0]);
+	close(fd[1]);
+	shm_rem("io1");
+	shm_rem("io2");
+}
+
+int
+main(int argc, char *argv[])
+{
+	int level = -1; // -1 = all levels
+
+	if (argc > 1) level = atoi(argv[1]);
+
+	if (level == -1 || level == 0) {
+		printf("=== shared memory level 0: system calls and tracking ===\n");
+		t_basic();
+		t_bad_args();
+		t_names();
+		t_proc_limit();
+		t_global_limit();
+		t_sbrk();
+	}
+	if (level == -1 || level == 1) {
+		printf("=== shared memory level 1: sharing between processes ===\n");
+		t_share_two_procs();
+		t_refcount();
+		t_rem_unmaps();
+		t_syscall_io();
+	}
+
+	if (failures == 0) {
+		printf("ALL SHM TESTS PASSED\n");
+		exit(0);
+	}
+	printf("%d SHM TEST(S) FAILED\n", failures);
+	exit(1);
+	return 1; // not reached
+}
