@@ -89,3 +89,26 @@ sys_uptime(void)
 	release(&tickslock);
 	return xticks;
 }
+
+struct proc proc[NPROC];
+
+uint64
+sys_prio_set(void){
+	int pid = 0 ; //variabel to store the process id
+	int priority = 0; //variable to store the priority number
+	struct proc *p; //
+
+	argint(0, &pid); //reading the 1st argument for the process id
+	argint(1, &priority); //reading the 2nd argument for the priority 
+
+	for( p = proc; p < &proc[NPROC]; p++){ 
+		acquire(&p->lock); 
+		if(p->pid == pid){  
+			p->priority = priority; //make the process priority equal to the priority from the arg
+			release(&p->lock);
+			return 0;
+		}
+		release(&p->lock);  
+	}
+	return -1;
+}
