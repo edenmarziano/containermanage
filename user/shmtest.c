@@ -1,4 +1,4 @@
-// Tests for shared memory (shm_get / shm_rem) level 0 and level 1
+//tests for shared memory (shm_get / shm_rem) level 0 and level 1
 //shmtest(run level 0 and level 1)
 //shmtest N(run only level N (0 or 1))
 
@@ -22,7 +22,7 @@ check(char *what, int ok)
 	}
 }
 
-// Build a name like "<prefix><n>" into buf (xv6 has no sprintf).
+//build a name like "<prefix><n>" into buf
 static char *
 mkname(char *buf, char *prefix, int n)
 {
@@ -41,7 +41,7 @@ mkname(char *buf, char *prefix, int n)
 	return buf;
 }
 
-// Wait for one child and return its exit status.
+//wait for one child and return its exit status
 static int
 waitstatus(void)
 {
@@ -50,7 +50,7 @@ waitstatus(void)
 	return st;
 }
 
-// ------------- Level 0: system calls and kernel tracking -------------
+//Level 0: system calls and kernel tracking
 
 static void
 t_basic(void)
@@ -216,7 +216,7 @@ t_sbrk(void)
 	shm_rem("sb2");
 }
 
-// ------------- Level 1: sharing between two processes -------------
+//level 1: sharing between two processes
 
 static void
 t_share_two_procs(void)
