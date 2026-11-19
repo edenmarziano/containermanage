@@ -10,6 +10,8 @@
 struct mutex {
     char name[MUX_NAMELEN]; // name for mutex 
     int refcnt; // slot free when = 0 
+    int locked; // 1 while process holds the mutex 
+    struct proc *owner; // holder only valid when locked 
 }; 
 
 // global table of all mutexes in system 
@@ -86,6 +88,11 @@ static void muxrelease(struct proc *p, int id) {
     struct mutex *m = p->muxes[id]; // global mutex for this id 
 
     p->muxes[id] = 0;  // id is unused for the process 
+    if (m->locked && m->owner == p) {
+        m->locked = 0;
+        m->owner = 0; 
+        wakeup(m); 
+    }
     if (--m->refcnt == 0) {
         memset(m, 0, sizeof(*m)); // clear entry so the slot is free 
     }
@@ -117,4 +124,48 @@ void muxcleanup(struct proc *p) {
         }
     }
     release(&mtable.lock); 
+}
+
+int muxlock(int id) {
+    struct proc *p = myproc();
+    struct mutex *m;
+
+    acquire(&mtable.lock); 
+    if (id < 0 || id >= NOMUX || (m = p->muxes[id]) == 0) {
+        release(&mtable.lock);
+        return -1; 
+    }
+
+    if (m->locked && m->owner == p) {
+        release(&mtable.lock);
+        return -1; 
+    }
+
+    while (m->locked) {
+        if (killed(p)) {
+            release(&mtable.lock);
+            return -1; 
+        }
+        sleep(m, &mtable.lock); 
+    }
+    m->locked = 1; 
+    m->owner = p; 
+    release(&mtable.lock);
+    return 0; 
+}
+
+int muxunlock(int id) {
+    struct proc *p = myproc();
+    struct mux *m;
+
+    acquire(&mtable.lock);
+    if (id < 0 || id >= NOMUX || (m = p->muxes[id]) == 0 || !m->locked || m->owner != p) {
+        release(&mtable.lock);
+        return -1; 
+    }
+    m->locked = 0; 
+    m->owner = 0; 
+    wakeup(m); 
+    release(&mtable.lock); 
+    return 0; 
 }

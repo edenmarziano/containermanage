@@ -110,3 +110,17 @@ uint64 sys_mutex_delete(void) {
 	argint(0, &id);
 	return muxdelete(id);
 }
+
+uint64 sys_mutex_lock(void){
+	int id; 
+
+	argint(0, &id);
+	return muxlock(id);
+}
+
+uint64 sys_mutex_unlock(void) {
+	int id; 
+
+	argint(0, &id);
+	return muxunlock(id); 
+}

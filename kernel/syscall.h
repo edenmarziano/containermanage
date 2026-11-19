@@ -22,3 +22,5 @@
 #define SYS_close 21
 #define SYS_mutex_create 22
 #define SYS_mutex_delete 23
+#define SYS_mutex_lock 24
+#define SYS_mutex_unlock 25 
