@@ -1,5 +1,4 @@
 #include "types.h"
-#include "defs.h"
 #include "param.h"
 #include "memlayout.h"
 #include "riscv.h"
@@ -156,7 +155,7 @@ int muxlock(int id) {
 
 int muxunlock(int id) {
     struct proc *p = myproc();
-    struct mux *m;
+    struct mutex *m;
 
     acquire(&mtable.lock);
     if (id < 0 || id >= NOMUX || (m = p->muxes[id]) == 0 || !m->locked || m->owner != p) {
