@@ -11,10 +11,33 @@ struct container {
 };
 
 
+
+
+// token_helper 
+// return 1 if a string token matches the given key otherwise return 0
+int 
+token_equals(char *json, jsmntok_t *tok, char *s)
+{
+  if (tok->type != JSMN_STRING)
+    return 0;
+
+  int len = tok->end - tok->start;
+  if ((int)strlen(s) != len)
+    return 0;
+
+  for (int i = 0; i < len; i++) {
+    if (json[tok->start + i] != s[i])
+      return 0;
+  }
+
+  return 1;
+}
+
+
 int
 main(int argc, char *argv[])
 {
-  char json[] = "{ \"init\": \"/sh\", \"fs\": \"/c1/\", \"nproc\": 4 }";
+  char json[] = "{ \"nproc\": 12, \"init\": \"/sh\", \"fs\": \"/c1/\" }";
   jsmn_parser parser; //tracks the parser’s position and progress
   jsmntok_t tokens[16]; // 	Stores up to 16 descriptions of JSON pieces
   jsmn_init(&parser); // initialize parser state before parsing
@@ -26,13 +49,60 @@ main(int argc, char *argv[])
     }
   printf("Parsed %d tokens\n", ntokens);
 
+  // make sure its an object first 
+  if (ntokens < 1 || tokens[0].type != JSMN_OBJECT) {
+    printf("Container configuration must be an object\n");
+    exit(1);
+    }
+
+  // track each feild value token 
+  // -1 means not found
+  int init_idx = -1;
+  int fs_idx = -1;
+  int nproc_idx = -1; 
+
+  // flat configuration 
+  // find feilds by name 
+  for(int i = 1; i +1 < ntokens; i+= 2) {
+
+    //reject nested values and non string keys 
+    if(tokens[i].type != JSMN_STRING || (tokens[i+1].type != JSMN_STRING && tokens[i+1].type != JSMN_PRIMITIVE)) {
+      printf("Configuration must contain simple key/value pairs\n");
+      exit(1);
+    }
+
+    if (token_equals(json, &tokens[i], "init")) {
+      // rejct duplicates 
+      if (init_idx != -1) {
+        printf("Duplicate initial program field\n");
+        exit(1);
+      }
+      init_idx = i + 1; // the value token is the next token after the key
+    } else if (token_equals(json, &tokens[i], "fs")) {
+      // reject duplicates
+      if (fs_idx != -1) {
+        printf("Duplicate filesystem root field\n");
+        exit(1);
+      }
+      fs_idx = i + 1;
+    } else if (token_equals(json, &tokens[i], "nproc")) {
+      // reject duplicates
+      if (nproc_idx != -1) {
+        printf("Duplicate process limit field\n");
+        exit(1);
+      }
+      nproc_idx = i + 1;
+    }
+  }
+
+
   //check it exists 
-  if (ntokens < 3 || tokens[2].type != JSMN_STRING) {
+  if (init_idx == -1 || tokens[init_idx].type != JSMN_STRING) {
     printf("Missing or invalid initial program\n");
     exit(1);
   }
 
-  int len = tokens[2].end - tokens[2].start; // length of the init value
+  int len = tokens[init_idx].end - tokens[init_idx].start; // length of the init value
   
   struct container c = {0}; // intialize  all feilds to 0
 
@@ -44,20 +114,20 @@ main(int argc, char *argv[])
 
 
   for (int i = 0; i < len; i++) {
-    c.init[i] = json[tokens[2].start + i]; // copy the init value from the JSON string to the container struct
+    c.init[i] = json[tokens[init_idx].start + i]; // copy the init value from the JSON string to the container struct
   }
   c.init[len] = '\0'; // terminate the copied string
   printf("Initial program: %s\n", c.init);
 
 
   // extract fs 
-  if( ntokens < 5 || tokens[4].type != JSMN_STRING ) { // check if string  and that 5 tokens exist 
+  if( fs_idx == -1 || tokens[fs_idx].type != JSMN_STRING ) { // check that fs was found and its value is a string
     printf("Missing or invalid filesystem root\n");
     exit(1);
   }
 
 
-  len = tokens[4].end - tokens[4].start;  // reassign 
+  len = tokens[fs_idx].end - tokens[fs_idx].start;  // reassign 
 
   // check if to long
   if (len >= sizeof(c.fs)) {
@@ -66,7 +136,7 @@ main(int argc, char *argv[])
   }
 
   for (int i = 0; i < len; i++) {
-    c.fs[i] = json[tokens[4].start + i]; // copy the fs value from the JSON string to the container struct
+    c.fs[i] = json[tokens[fs_idx].start + i]; // copy the fs value from the JSON string to the container struct
   }
   c.fs[len] = '\0'; // terminate the copied string
   printf("Filesystem root: %s\n", c.fs);
@@ -75,12 +145,12 @@ main(int argc, char *argv[])
   //c.nproc = 4; // temp test value 
 
   // extract nproc 
-  if(ntokens < 7 || tokens[6].type != JSMN_PRIMITIVE) { // check that token 6 exists and is a primitive
+  if(nproc_idx == -1 || tokens[nproc_idx].type != JSMN_PRIMITIVE) { // check that token 6 exists and is a primitive
     printf("Missing or invalid process limit\n");
     exit(1);
   }
 
-  for (int i = tokens[6].start; i < tokens[6].end; i++) {
+  for (int i = tokens[nproc_idx].start; i < tokens[nproc_idx].end; i++) {
     if (json[i] < '0' || json[i] > '9') { // check if the character is a digit
       printf("Process limit must contain only digits\n");
       exit(1);
