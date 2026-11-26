@@ -37,11 +37,46 @@ token_equals(char *json, jsmntok_t *tok, char *s)
 int
 main(int argc, char *argv[])
 {
-  char json[] = "{ \"nproc\": 12, \"init\": \"/sh\", \"fs\": \"/c1/\" }";
+  //char json[] = "{ \"nproc\": 12, \"init\": \"/sh\", \"fs\": \"/c1/\" }";
+  char json[512]; // buffer for incoming configuration text
+  int total = 0; // number of bytes received so far
+  int n;  // result of each read call
+
+  // input reading 
+  while(total < sizeof(json) -1)
+  {
+    // calling read 
+    n = read(0, json + total, sizeof(json) - 1 - total);
+
+    if (n < 0) {
+      printf("Error reading configuration\n");
+      exit(1);
+    } else if (n == 0) {
+      break; // EOF
+    }
+
+    total += n; // update total bytes read
+
+  }
+  //check lenght 
+  //510 max bytes acceapted 
+  if (total == sizeof(json) - 1) {
+    printf("Configuration too large\n");
+    exit(1);
+  }
+
+
+  if (total == 0) {
+    printf("No configuration provided\n");
+    exit(1);
+  }
+  json[total] = '\0'; // null terminate the JSON string
+
   jsmn_parser parser; //tracks the parser’s position and progress
   jsmntok_t tokens[16]; // 	Stores up to 16 descriptions of JSON pieces
   jsmn_init(&parser); // initialize parser state before parsing
-  int ntokens = jsmn_parse(&parser,json,strlen(json),tokens,16); //parse the JSON string and store the tokens in the tokens array
+  //int ntokens = jsmn_parse(&parser,json,strlen(json),tokens,16); 
+  int ntokens = jsmn_parse(&parser, json, total, tokens, 16);//parse the JSON string and store the tokens in the tokens array
   // check for parsing errors
     if (ntokens < 0) {
         printf("Failed to parse JSON: %d\n", ntokens);
