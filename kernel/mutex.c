@@ -129,24 +129,32 @@ int muxlock(int id) {
     struct proc *p = myproc();
     struct mutex *m;
 
+    // protect table 
     acquire(&mtable.lock); 
+
+    // reject invalid ids 
     if (id < 0 || id >= NOMUX || (m = p->muxes[id]) == 0) {
         release(&mtable.lock);
         return -1; 
     }
 
+    // dont lock mutex already held by process
     if (m->locked && m->owner == p) {
         release(&mtable.lock);
         return -1; 
     }
 
+    // wait until mutex is free 
     while (m->locked) {
+        // if killed while waiting give up instead of blocking again 
         if (killed(p)) {
             release(&mtable.lock);
             return -1; 
         }
+        // sleep on mutex until available 
         sleep(m, &mtable.lock); 
     }
+    // mutex is free hold the lock 
     m->locked = 1; 
     m->owner = p; 
     release(&mtable.lock);
@@ -154,17 +162,22 @@ int muxlock(int id) {
 }
 
 int muxunlock(int id) {
-    struct proc *p = myproc();
+    struct proc *p = myproc(); 
     struct mutex *m;
 
+    // protect table 
     acquire(&mtable.lock);
+    // reject the call if id invalid and refuse nonowners
     if (id < 0 || id >= NOMUX || (m = p->muxes[id]) == 0 || !m->locked || m->owner != p) {
         release(&mtable.lock);
         return -1; 
     }
+    // set mutex to free
     m->locked = 0; 
     m->owner = 0; 
+    // wake all processes sleeping on this mutex
     wakeup(m); 
+    // release global lock table
     release(&mtable.lock); 
     return 0; 
 }
