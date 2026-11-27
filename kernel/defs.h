@@ -24,6 +24,8 @@ int muxdelete(int);
 void muxcleanup(struct proc *); 
 int muxlock(int);
 int muxunlock(int); 
+int muxcvwait(int);
+int muxcvsignal(int); 
 
 // console.c
 void consoleinit(void);

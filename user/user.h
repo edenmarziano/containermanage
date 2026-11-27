@@ -26,6 +26,8 @@ int   mutex_create(char*);
 int   mutex_delete(int);
 int mutex_lock(int);
 int mutex_unlock(int); 
+int cv_wait(int);
+int cv_signal(int); 
 
 // ulib.c
 int   stat(const char *, struct stat *);

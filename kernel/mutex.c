@@ -11,6 +11,7 @@ struct mutex {
     int refcnt; // slot free when = 0 
     int locked; // 1 while process holds the mutex 
     struct proc *owner; // holder only valid when locked 
+    int cv; // sleep channel 
 }; 
 
 // global table of all mutexes in system 
@@ -180,4 +181,18 @@ int muxunlock(int id) {
     // release global lock table
     release(&mtable.lock); 
     return 0; 
+}
+
+int muxcvwait(int id) {
+
+
+
+
+
+}
+
+int muxcvsignal(int id) {
+
+
+    
 }

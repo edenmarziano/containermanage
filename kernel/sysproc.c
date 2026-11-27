@@ -124,3 +124,17 @@ uint64 sys_mutex_unlock(void) {
 	argint(0, &id);
 	return muxunlock(id); 
 }
+
+uint64 sys_cv_wait(void) {
+	int id;
+
+	argint(0, &id);
+	return muxcvwait(id);
+}
+
+uint64 sys_cv_signal(void) {
+	int id;
+
+	argint(0, &id);
+	return muxcvsignal(id); 
+}
