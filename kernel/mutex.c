@@ -183,16 +183,53 @@ int muxunlock(int id) {
     return 0; 
 }
 
+// release mutex and wait for the signal, then retake the mutex
+// 
 int muxcvwait(int id) {
+    struct proc *p = myproc();
+    struct mutex *m; 
 
+    acquire(&mtable.lock); 
+    // invalid id or caller does not hold the mutex 
+    if (id < 0 || id >= NOMUX || (m = p->muxes[id]) == 0 || !m->locked || m->owner != p) {
+        release(&mtable.lock);
+        return -1; 
+    }
 
+    m->locked = 0;  // release the mutex 
+    m->owner = 0; 
+    wakeup(m);  // let any process waiting to lock in 
+    sleep(&m->cv, &mtable.lock); // block on the condition 
+ 
+    if (killed(p)) { // kill wakes sleepers 
+        release(&mtable.lock);
+        return -1; 
+    }
 
-
-
+    while (m->locked) { // retake the mutex and wait if someone else has it 
+        if (killed(p)) {
+            release(&mtable.lock); 
+            return -1; 
+        }
+        sleep(m, &mtable.lock); 
+    }
+    m->locked = 1; 
+    m->owner = p; 
+    release(&mtable.lock); 
+    return 0; 
 }
 
+// wake every process waiting on this mutex's condition 
 int muxcvsignal(int id) {
+    struct proc *p = myproc();
+    struct mutex *m; 
 
-
-    
+    acquire(&mtable.lock);
+    if (id < 0 || id >= NOMUX || (m = p->muxes[id]) == 0) {
+        release(&mtable.lock); 
+        return -1; 
+    }
+    wakeup(&m->cv); // wake all 
+    release(&mtable.lock); 
+    return 0; 
 }

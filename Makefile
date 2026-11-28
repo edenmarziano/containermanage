@@ -142,6 +142,7 @@ UPROGS=\
 	$U/_zombie\
 	$U/_muxlvl0\
 	$U/_muxlvl1\
+	$U/_muxlvl2\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
