@@ -123,7 +123,7 @@ allocproc(void)
 found:
 	p->pid   = allocpid();
 	p->state = USED;
-
+	p->fsroot = 0; // no filesystem root yet
 	// Allocate a trapframe page.
 	if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
 		freeproc(p);
@@ -138,7 +138,7 @@ found:
 	p->pagetable = proc_pagetable(p);
 	if (p->pagetable == 0) {
 		freeproc(p);
-		release(&p->lock);
+		release(&p->lock); 
 		return 0;
 	}
 
@@ -296,6 +296,10 @@ fork(void)
 		if (p->ofile[i]) np->ofile[i] = filedup(p->ofile[i]);
 	np->cwd = idup(p->cwd);
 
+	if(p->fsroot != 0) {
+		np->fsroot = idup(p->fsroot);
+	}
+
 	safestrcpy(np->name, p->name, sizeof(p->name));
 
 	pid = np->pid;
@@ -349,8 +353,12 @@ exit(int status)
 
 	begin_op();
 	iput(p->cwd);
+	if (p->fsroot != 0) {
+		iput(p->fsroot); // release the ref 
+	}
 	end_op();
 	p->cwd = 0;
+	p->fsroot = 0;
 
 	acquire(&wait_lock);
 
