@@ -22,6 +22,8 @@ int   getpid(void);
 char *sbrk(int);
 int   sleep(int);
 int   uptime(void);
+int cm_create_and_enter(void);
+int cm_setroot(char *path, int path_len);
 
 // ulib.c
 int   stat(const char *, struct stat *);

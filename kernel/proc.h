@@ -135,4 +135,5 @@ struct proc {
 
 
 	struct inode *fsroot; // root of the filesystem for this process
+	int container_id; // id of the container this process belongs to and 0 means outside a container 
 };

@@ -89,3 +89,10 @@ sys_uptime(void)
 	release(&tickslock);
 	return xticks;
 }
+
+
+uint64
+sys_cm_create_and_enter(void)
+{
+        return cm_create_and_enter();
+}

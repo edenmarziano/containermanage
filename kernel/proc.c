@@ -15,6 +15,11 @@ struct proc *initproc;
 int             nextpid = 1;
 struct spinlock pid_lock;
 
+
+static int next_container_id = 1; // 0 is reserved for no container
+static struct spinlock container_lock; // protects ID allocation
+
+
 extern void forkret(void);
 static void freeproc(struct proc *p);
 
@@ -50,6 +55,8 @@ procinit(void)
 
 	initlock(&pid_lock, "nextpid");
 	initlock(&wait_lock, "wait_lock");
+
+	initlock(&container_lock, "container");
 	for (p = proc; p < &proc[NPROC]; p++) {
 		initlock(&p->lock, "proc");
 		p->state  = UNUSED;
@@ -101,6 +108,34 @@ allocpid()
 	return pid;
 }
 
+
+// Create a container identity and enter it
+// Return 0 on success, -1 if already in a container or IDs are exhausted
+int
+cm_create_and_enter(void)
+{
+        struct proc *p = myproc();
+
+        if (p->container_id != 0)
+                return -1;
+
+        acquire(&container_lock);
+
+        // Stop before incrementing would overflow a signed int.
+        if (next_container_id == 2147483647) {
+                release(&container_lock);
+                return -1;
+        }
+
+        p->container_id = next_container_id;
+        next_container_id++;
+
+        release(&container_lock);
+        return 0;
+}
+
+
+
 // Look in the process table for an UNUSED proc.
 // If found, initialize state required to run in the kernel,
 // and return with p->lock held.
@@ -124,6 +159,7 @@ found:
 	p->pid   = allocpid();
 	p->state = USED;
 	p->fsroot = 0; // no filesystem root yet
+	p->container_id = 0; // not in a container yet
 	// Allocate a trapframe page.
 	if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
 		freeproc(p);
@@ -299,6 +335,8 @@ fork(void)
 	if(p->fsroot != 0) {
 		np->fsroot = idup(p->fsroot);
 	}
+
+	np->container_id = p->container_id; // inherit container membership
 
 	safestrcpy(np->name, p->name, sizeof(p->name));
 

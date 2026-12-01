@@ -379,6 +379,63 @@ sys_mknod(void)
 	return 0;
 }
 
+
+// Restrict this process's root and move cwd to the new root
+// path_len excludes the terminating '\0' - note to self
+uint64
+sys_cm_setroot(void)
+{
+        char path[MAXPATH];
+        int path_len;
+        struct inode *ip;
+        struct proc *p = myproc();
+
+        if (p->container_id == 0)
+                return -1;
+
+        argint(1, &path_len);
+        if (path_len <= 0 || path_len >= MAXPATH)
+                return -1;
+
+        int actual_len = argstr(0, path, MAXPATH);
+        if (actual_len < 0 || actual_len != path_len || path[0] != '/')
+                return -1;
+
+        begin_op();
+
+        ip = namei(path);
+        if (ip == 0) {
+                end_op();
+                return -1;
+        }
+
+        ilock(ip);
+        if (ip->type != T_DIR) {
+                iunlockput(ip);
+                end_op();
+                return -1;
+        }
+        iunlock(ip);
+
+        // Keep separate references for the new root and cwd
+        struct inode *newcwd = idup(ip);
+        struct inode *oldroot = p->fsroot;
+        struct inode *oldcwd = p->cwd;
+
+        p->fsroot = ip;
+        p->cwd = newcwd;
+
+        iput(oldcwd);
+        if (oldroot != 0)
+                iput(oldroot);
+
+        end_op();
+        return 0;
+}
+
+
+
+
 uint64
 sys_chdir(void)
 {

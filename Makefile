@@ -141,6 +141,7 @@ UPROGS=\
 	$U/_zombie\
 	$U/_cm\
 	$U/_dockv6\
+	$U/_cmtest1\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
