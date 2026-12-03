@@ -90,25 +90,25 @@ sys_uptime(void)
 	return xticks;
 }
 
-struct proc proc[NPROC];
+extern struct proc proc[NPROC];
 
 uint64
 sys_prio_set(void){
-	int pid = 0 ; //variabel to store the process id
-	int priority = 0; //variable to store the priority number
-	struct proc *p; //
+	int pid = 0 ; //variable to store the process id
+	int priority_num = 0; //variable to store the priority number
+	struct proc *p; //pointer for the process table
 
 	argint(0, &pid); //reading the 1st argument for the process id
-	argint(1, &priority); //reading the 2nd argument for the priority 
+	argint(1, &priority_num); //reading the 2nd argument for the priority 
 
-	for( p = proc; p < &proc[NPROC]; p++){ 
-		acquire(&p->lock); 
+	for( p = proc; p < &proc[NPROC]; p++){ //iterating thru the process table to find the process
+		acquire(&p->lock); //locking the process
 		if(p->pid == pid){  
-			p->priority = priority; //make the process priority equal to the priority from the arg
+			p->priority = priority_num; //make the process priority equal to the priority from the arg
 			release(&p->lock);
 			return 0;
 		}
 		release(&p->lock);  
 	}
-	return -1;
+	return -1; // return -1 if process wasnt found
 }

@@ -123,6 +123,7 @@ allocproc(void)
 found:
 	p->pid   = allocpid();
 	p->state = USED;
+	p->priority = 0; // initializing the process priority to 0 
 
 	// Allocate a trapframe page.
 	if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
@@ -273,9 +274,16 @@ fork(void)
 	int          i, pid;
 	struct proc *np;
 	struct proc *p = myproc();
+	int parent;
+
+	acquire(&p->lock);
+	parent = p->priority; //setting the parent priority 
+	release(&p->lock);
 
 	// Allocate process.
 	if ((np = allocproc()) == 0) { return -1; }
+
+	np->priority = parent; //setting child kernel priority to be same as parent priority
 
 	// Copy user memory from parent to child.
 	if (uvmcopy(p->pagetable, np->pagetable, p->sz) < 0) {
