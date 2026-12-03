@@ -161,7 +161,6 @@ freeproc(struct proc *p)
 	p->trapframe = 0;
         p->pagetable_proc = 0;
 	if (p->pagetable) {
-		shmcleanup(p, p->pagetable); // shared pages have to be unmapped before freeing the page table
 		proc_freepagetable(p->pagetable, p->sz);
 	}
 	p->pagetable = 0;
@@ -349,8 +348,7 @@ exit(int status)
 			p->ofile[fd] = 0;
 		}
 	}
-	//unmap shared memory now (frees pages nobody else is using)
-	shmcleanup(p, p->pagetable);
+	shmcleanup(p, p->pagetable); //unmap all shared memory
 	begin_op();
 	iput(p->cwd);
 	end_op();
