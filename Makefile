@@ -143,6 +143,7 @@ UPROGS=\
 	$U/_muxlvl0\
 	$U/_muxlvl1\
 	$U/_muxlvl2\
+	$U/_muxlvl3\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
