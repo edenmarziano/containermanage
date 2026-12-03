@@ -98,6 +98,14 @@ enum procstate
 	ZOMBIE
 };
 
+// Shared accounting for a process limited subtree
+struct proc_limit {
+    int used;
+    int maxproc;
+    int live;
+    int refs;
+};
+
 // Per-process state
 struct proc {
 	struct spinlock lock;
@@ -136,4 +144,5 @@ struct proc {
 
 	struct inode *fsroot; // root of the filesystem for this process
 	int container_id; // id of the container this process belongs to and 0 means outside a container 
+	struct proc_limit *limit; // shared process limit; 0 means unrestricted
 };

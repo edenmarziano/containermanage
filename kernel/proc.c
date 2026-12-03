@@ -20,6 +20,12 @@ static int next_container_id = 1; // 0 is reserved for no container
 static struct spinlock container_lock; // protects ID allocation
 
 
+// Shared process limit records
+static struct proc_limit proc_limits[NPROC];
+static struct spinlock limit_lock;
+
+
+
 extern void forkret(void);
 static void freeproc(struct proc *p);
 
@@ -57,6 +63,7 @@ procinit(void)
 	initlock(&wait_lock, "wait_lock");
 
 	initlock(&container_lock, "container");
+	initlock(&limit_lock, "proc_limit");
 	for (p = proc; p < &proc[NPROC]; p++) {
 		initlock(&p->lock, "proc");
 		p->state  = UNUSED;
@@ -134,6 +141,20 @@ cm_create_and_enter(void)
         return 0;
 }
 
+// Caller must hold wait_lock to keep parent relationships stable
+static int
+in_subtree(struct proc *candidate, struct proc *root)
+{
+    while (candidate != 0) {
+        if (candidate == root)
+            return 1;
+
+        candidate = candidate->parent;
+    }
+
+    return 0;
+}
+
 
 
 // Look in the process table for an UNUSED proc.
@@ -160,6 +181,7 @@ found:
 	p->state = USED;
 	p->fsroot = 0; // no filesystem root yet
 	p->container_id = 0; // not in a container yet
+	p->limit = 0; // no process limit assigned yet
 	// Allocate a trapframe page.
 	if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
 		freeproc(p);
