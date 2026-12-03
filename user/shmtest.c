@@ -1,6 +1,4 @@
 //tests for shared memory (shm_get / shm_rem) level 0 and level 1
-//shmtest(run level 0 and level 1)
-//shmtest N(run only level N (0 or 1))
 
 #include "kernel/types.h"
 #include "kernel/stat.h"
@@ -11,9 +9,7 @@
 
 static int failures;
 
-static void
-check(char *what, int ok)
-{
+static void check(char *what, int ok){
 	if (ok) {
 		printf("  pass: %s\n", what);
 	} else {
@@ -23,9 +19,7 @@ check(char *what, int ok)
 }
 
 //build a name like "<prefix><n>" into buf
-static char *
-mkname(char *buf, char *prefix, int n)
-{
+static char * mkname(char *buf, char *prefix, int n){
 	int  len = strlen(prefix);
 	char digits[12];
 	int  d = 0;
@@ -42,18 +36,14 @@ mkname(char *buf, char *prefix, int n)
 }
 
 //wait for one child and return its exit status
-static int
-waitstatus(void)
-{
+static int waitstatus(void){
 	int st = -100;
 	wait(&st);
 	return st;
 }
 
 //Level 0: system calls and kernel tracking
-
-static void t_basic(void)
-{
+static void t_basic(void){
 	printf("shm_get maps a zeroed, writable page; shm_rem removes it\n");
 	char *p = shm_get("basic");
 	check("shm_get returns an address", p != 0);
@@ -74,8 +64,7 @@ static void t_basic(void)
 	check("second shm_rem returns -1", shm_rem("basic") == -1);
 }
 
-static void t_bad_args(void)
-{
+static void t_bad_args(void){
 	printf("bad names and pointers\n");
 	char longname[SHM_NAMELEN + 1];
 	char maxname[SHM_NAMELEN];
@@ -98,8 +87,7 @@ static void t_bad_args(void)
 	check("shm_rem of a name never mapped returns -1", shm_rem("nothere") == -1);
 }
 
-static void t_names(void)
-{
+static void t_names(void){
 	printf("a name is tracked once per process\n");
 	char *a = shm_get("same");
 	char *b = shm_get("same");
@@ -118,8 +106,7 @@ static void t_names(void)
 	shm_rem("d2");
 }
 
-static void t_proc_limit(void)
-{
+static void t_proc_limit(void){
 	printf("per-process limit (NOSHM = %d)\n", NOSHM);
 	char  name[16];
 	char *addrs[NOSHM];
@@ -146,8 +133,7 @@ static void t_proc_limit(void)
 	shm_rem("onemore");
 }
 
-static void t_global_limit(void)
-{
+static void t_global_limit(void){
 	printf("system-wide limit (SHM_MAXNUM = %d)\n", SHM_MAXNUM);
 	int  nchild = (SHM_MAXNUM + NOSHM - 1) / NOSHM;
 	int  ready[2], go[2];
@@ -189,8 +175,7 @@ static void t_global_limit(void)
 	close(go[1]);
 }
 
-static void t_sbrk(void)
-{
+static void t_sbrk(void){
 	printf("shm_get and sbrk do not overlap\n");
 	char *s1 = shm_get("sb1");
 	char *h  = sbrk(PGSIZE);
@@ -212,8 +197,7 @@ static void t_sbrk(void)
 
 //level 1: sharing between two processes
 
-static void t_share_two_procs(void)
-{
+static void t_share_two_procs(void){
 	printf("two separate processes share a page by name\n");
 	int  a2b[2], b2a[2];
 	char c;
@@ -249,8 +233,7 @@ static void t_share_two_procs(void)
 	close(b2a[1]);
 }
 
-static void t_refcount(void)
-{
+static void t_refcount(void){
 	printf("page is freed only when the last process removes it\n");
 	int  go[2];
 	char c;
@@ -279,8 +262,7 @@ static void t_refcount(void)
 	close(go[1]);
 }
 
-static void t_rem_unmaps(void)
-{
+static void t_rem_unmaps(void){
 	printf("shm_rem really unmaps the page\n");
 	if (fork() == 0) {
 		volatile char *p = shm_get("gone");
@@ -294,8 +276,7 @@ static void t_rem_unmaps(void)
 	check("touching removed memory kills the process", waitstatus() == -1);
 }
 
-static void t_syscall_io(void)
-{
+static void t_syscall_io(void){
 	printf("system calls can read and write shared pages\n");
 	char *src = shm_get("io1");
 	char *dst = shm_get("io2");
@@ -350,8 +331,7 @@ main(int argc, char *argv[])
 }
 
 //level 2 shared memory across fork
-static void t_fork_inherit(void)
-{
+static void t_fork_inherit(void){
 	printf("fork: child shares the parent's regions\n");
 	int *a = (int *)shm_get("fk1");
 	int *b = (int *)shm_get("fk2");
@@ -379,8 +359,7 @@ static void t_fork_inherit(void)
 	shm_rem("fk2");
 }
 
-static void t_fork_grandchild(void)
-{
+static void t_fork_grandchild(void){
 	printf("fork:regions pass down to grandchildren\n");
 	int *p = (int *)shm_get("fkg");
 	if (p == 0) {
@@ -406,8 +385,7 @@ static void t_fork_grandchild(void)
 	shm_rem("fkg");
 }
 
-static void t_fork_child_rem(void)
-{
+static void t_fork_child_rem(void){
 	printf("fork: child's shm_rem does not affect the parent\n");
 	char *p = shm_get("fkr");
 	if (p) p[0] = 5;
@@ -427,9 +405,9 @@ static void t_fork_child_rem(void)
 	check("parent's mapping still works", p != 0 && p[0] == 5);
 	shm_rem("fkr");
 }
-//level 3 testing
-static void t_exit_frees(void)
-{
+
+//             LEVEL 3 TESTING
+static void t_exit_frees(void){
 	printf("exit: a region used by one process is freed\n");
 	if (fork() == 0) {
 		char *p = shm_get("ex");
@@ -443,8 +421,7 @@ static void t_exit_frees(void)
 }
 
 static void
-t_fork_exit_count(void)
-{
+t_fork_exit_count(void){
 	printf("fork + exit: the count goes up and back down\n");
 	char *p = shm_get("fe");
 	if (p) p[0] = 5;
@@ -460,8 +437,7 @@ t_fork_exit_count(void)
 }
 
 static void
-t_creator_exits_first(void)
-{
+t_creator_exits_first(void){
 	printf("exit: a region survives while any process still maps it\n");
 	int  fd[2];
 	char c = 'n';
@@ -473,7 +449,13 @@ t_creator_exits_first(void)
 		p[0] = 5;
 		if (fork() == 0) { // grandchild inherits the region
 			sleep(5);  // let its parent exit first
-			char r = (p[0] == 5) ? 'y' : 'n';
+			char r;
+			if (p[0] == 5){
+				r = 'y';
+			}
+			else{
+				r = 'n';
+			}
 			shm_rem("orph");
 			write(fd[1], &r, 1);
 			exit(0);
