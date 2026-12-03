@@ -286,6 +286,12 @@ fork(void)
 		return -1;
 	}
 	np->sz = p->sz;
+	// child shares the parent's shared memory regions
+	if (shmfork(p, np) < 0) {
+		freeproc(np);
+		release(&np->lock);
+		return -1;
+	}
 
 	// copy saved user registers.
 	*(np->trapframe) = *(p->trapframe);

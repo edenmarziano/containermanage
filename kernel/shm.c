@@ -155,3 +155,24 @@ shmcleanup(struct proc *p, pagetable_t pt)
 	}
 	release(&shmtable.lock);
 }
+//level2
+int
+shmfork(struct proc *parent, struct proc *child)
+{
+	acquire(&shmtable.lock);
+	for (int i = 0; i < NOSHM; i++) {
+		struct shmregion *r = parent->shms[i];
+		if (r == 0){
+			continue;
+		}
+		if (mappages(child->pagetable, SHM_VA(i), PGSIZE, (uint64)r->page, PTE_R | PTE_W | PTE_U) < 0) {
+			release(&shmtable.lock);
+			shmcleanup(child, child->pagetable);
+			return -1;
+		}
+		r->refcnt++;
+		child->shms[i] = r;
+	}
+	release(&shmtable.lock);
+	return 0;
+}

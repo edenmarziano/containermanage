@@ -112,6 +112,7 @@ void   shminit(void);
 uint64 shmget(char *);
 int    shmrem(char *);
 void   shmcleanup(struct proc *, pagetable_t);
+int    shmfork(struct proc *, struct proc *);
 
 // swtch.S
 void swtch(struct context *, struct context *);
