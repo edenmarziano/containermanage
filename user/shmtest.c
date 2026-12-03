@@ -468,3 +468,108 @@ t_creator_exits_first(void){
 	close(fd[0]);
 	close(fd[1]);
 }
+static void
+t_exit_no_leak(void)
+{
+	printf("exit: the global table does not leak\n");
+	char name[16];
+	int  rounds = (SHM_MAXNUM / NOSHM + 1) * 3; // fills the table 3+ times over
+
+	for (int r = 0; r < rounds; r++) {
+		if (fork() == 0) {
+			for (int i = 0; i < NOSHM; i++) {
+				char *p = shm_get(mkname(name, "lk", r * NOSHM + i));
+				if (p == 0) exit(1);
+				p[0] = 1;
+			}
+			exit(0); // never calls shm_rem
+		}
+		if (waitstatus() != 0) {
+			check("a child could map NOSHM new regions every round", 0);
+			return;
+		}
+	}
+	check("a child could map NOSHM new regions every round", 1);
+}
+
+static void
+t_exec(void)
+{
+	printf("exec: the new program starts without the old regions\n");
+	int *p = (int *)shm_get("exc");
+	if (p == 0) {
+		check("shm_get", 0);
+		return;
+	}
+	p[0] = 77;
+	if (fork() == 0) { // child inherits "exc", then execs
+		char *argv[] = {"shmtest", "execchild", 0};
+		exec("/shmtest", argv);
+		exit(2); // exec failed
+	}
+	check("after exec: old mapping gone, can get it again by name", waitstatus() == 0);
+	check("parent's data unchanged", p[0] == 77);
+	shm_rem("exc");
+	p = (int *)shm_get("exc");
+	check("exec dropped the child's reference (page freed)", p != 0 && p[0] == 0);
+	shm_rem("exc");
+}
+
+// Runs inside the exec'd child of t_exec.
+static void
+execchild(void)
+{
+	if (shm_rem("exc") != -1) exit(1); // must not be mapped after exec
+	int *q = (int *)shm_get("exc");
+	if (q == 0 || q[0] != 77) exit(1); // the parent still has it
+	shm_rem("exc");
+	exit(0);
+}
+
+int
+main(int argc, char *argv[])
+{
+	int level = -1; // -1 = all levels
+
+	if (argc > 1 && strcmp(argv[1], "execchild") == 0) execchild();
+	if (argc > 1) level = atoi(argv[1]);
+
+	if (level == -1 || level == 0) {
+		printf("=== shared memory level 0: system calls and tracking ===\n");
+		t_basic();
+		t_bad_args();
+		t_names();
+		t_proc_limit();
+		t_global_limit();
+		t_sbrk();
+	}
+	if (level == -1 || level == 1) {
+		printf("=== shared memory level 1: sharing between processes ===\n");
+		t_share_two_procs();
+		t_refcount();
+		t_rem_unmaps();
+		t_syscall_io();
+	}
+	if (level == -1 || level == 2) {
+		printf("=== shared memory level 2: fork ===\n");
+		t_fork_inherit();
+		t_fork_grandchild();
+		t_fork_child_rem();
+	}
+	if (level == -1 || level == 3) {
+		printf("=== shared memory level 3: fork/exit/exec reference counts ===\n");
+		t_exit_frees();
+		t_fork_exit_count();
+		t_creator_exits_first();
+		t_exit_no_leak();
+		t_exec();
+	}
+
+	if (failures == 0) {
+		printf("ALL SHM TESTS PASSED\n");
+		exit(0);
+	}
+	printf("%d SHM TEST(S) FAILED\n", failures);
+	exit(1);
+	return 1; // not reached
+}
