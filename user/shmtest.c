@@ -358,3 +358,85 @@ main(int argc, char *argv[])
 	exit(1);
 	return 1; // not reached
 }
+
+//level 2 shared memory across fork
+static void
+t_fork_inherit(void)
+{
+	printf("fork: child shares the parent's regions\n");
+	int *a = (int *)shm_get("fk1");
+	int *b = (int *)shm_get("fk2");
+	if (a == 0 || b == 0) {
+		check("shm_get", 0);
+		return;
+	}
+	a[0] = 11;
+	b[0] = 12;
+	if (fork() == 0) {
+		int ok = (a[0] == 11 && b[0] == 12);// mappings came with fork
+		ok = ok && (int *)shm_get("fk1") == a; //same address as parent
+		a[0] = 21;
+		b[0] = 22;
+		if(ok){
+			exit(0);
+		}
+		else{
+			exit(1);
+		}
+	}
+	check("child sees parent's data at the same addresses", waitstatus() == 0);
+	check("parent sees the child's writes", a[0] == 21 && b[0] == 22);
+	shm_rem("fk1");
+	shm_rem("fk2");
+}
+
+static void
+t_fork_grandchild(void)
+{
+	printf("fork:regions pass down to grandchildren\n");
+	int *p = (int *)shm_get("fkg");
+	if (p == 0) {
+		check("shm_get", 0);
+		return;
+	}
+	p[0] = 1;
+	if (fork() == 0) {
+		if (fork() == 0) {
+			p[0] = 3;// grandchild writes
+			exit(0);
+		}
+		waitstatus();
+		if(p[0]==3){//child sees grandchild's write
+			exit(0);
+		}
+		else{
+			exit(1);
+		}
+	}
+	check("child sees the grandchild's write", waitstatus() == 0);
+	check("parent sees the grandchild's write", p[0] == 3);
+	shm_rem("fkg");
+}
+
+static void
+t_fork_child_rem(void)
+{
+	printf("fork: child's shm_rem does not affect the parent\n");
+	char *p = shm_get("fkr");
+	if (p) p[0] = 5;
+	if (fork() == 0) {
+		if (shm_rem("fkr") != 0){
+			exit(1);
+		} 
+		char *q = shm_get("fkr");
+		if(q != 0 && q[0] == 5){
+			exit(0);
+		}
+		else{
+			exit(1);
+		}
+	}
+	check("child can remove it and get it again", waitstatus() == 0);
+	check("parent's mapping still works", p != 0 && p[0] == 5);
+	shm_rem("fkr");
+}
