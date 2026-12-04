@@ -81,6 +81,8 @@ int  printf(char *, ...) __attribute__((format(printf, 1, 2)));
 void panic(char *) __attribute__((noreturn));
 void printfinit(void);
 
+extern struct spinlock wait_lock; // adding this so that we can access pointers to the parents lvl1 
+
 // proc.c
 int          cpuid(void);
 void         exit(int);

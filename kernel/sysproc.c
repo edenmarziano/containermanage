@@ -94,21 +94,74 @@ extern struct proc proc[NPROC];
 
 uint64
 sys_prio_set(void){
+	//level 0 variables 
 	int pid = 0 ; //variable to store the process id
 	int priority_num = 0; //variable to store the priority number
 	struct proc *p; //pointer for the process table
+	
+	//level 1 variables 
+	struct proc *current_process = myproc(); // a pointer to the current process 
+	struct proc *found = 0; //a pointer to store the address if the process is found in the table
 
-	argint(0, &pid); //reading the 1st argument for the process id
-	argint(1, &priority_num); //reading the 2nd argument for the priority 
-
-	for( p = proc; p < &proc[NPROC]; p++){ //iterating thru the process table to find the process
-		acquire(&p->lock); //locking the process
-		if(p->pid == pid){  
-			p->priority = priority_num; //make the process priority equal to the priority from the arg
-			release(&p->lock);
-			return 0;
-		}
-		release(&p->lock);  
+	argint(0, &pid); //reading the 1st argument for the process id and storing
+	argint(1, &priority_num); //reading the 2nd argument for the priority number and storing 
+	
+	//level 1 edge checks 
+	if(priority_num < 0){ //sanity check to check if the priority number is negative (lvl1)
+		return -1; // return -1 bc process id should be positive 
+	} 
+	if(pid <= 0){ //sanity check for if the pid is 0 (lvl1) 
+		return -1; // return -1 bc process id should be positive and not 0
 	}
-	return -1; // return -1 if process wasnt found
+	if(priority_num > PRIO_MAX){ //sanity check to check if the priority num is > than the max (lvl1)
+		return -1; // return -1 bc the priority is not in the range 
+	}
+
+	acquire(&wait_lock); //locking the process 
+	for( p = proc; p < &proc[NPROC]; p++){ //iterating thru the process table to find the process
+		acquire(&p->lock); //locking the process before looking at its info
+		if(p->pid == pid && p->state != UNUSED && p->state != ZOMBIE){  // added the check of whether the process state is in use and not unused or zombie (lvl 1)
+			//p->priority = priority_num; //make the process priority equal to the priority from the arg level 0
+			found = p; // saving the process address
+			release(&p->lock); //releasing cuz done with looking at info
+			//return 0;
+			break; 
+		}
+		release(&p->lock); //releasing th lock from before cuz the proces wasnt found 
+	}
+	if(found == 0){ // making sure that if the for loop didnt find the process it would returen -1 to tell taht it failed lvl1
+		release(&wait_lock); // releasing the wait lock from before the for loop
+		return -1;
+	} 
+
+	//level 1 code
+	struct proc *process_pointer = found; 
+	int change_priority = 0; 
+	//acquire(&wait_lock);
+	while(process_pointer != 0){ // looping unitl we find the process 
+		if(process_pointer == current_process){ //checking if the process we stores is the smaae process thats being called in prio_set()
+			change_priority= 1; //change the priority 
+			break; // breaking from the while since we found and changed 
+		}
+		process_pointer = process_pointer->parent; 
+	}
+	if(change_priority == 0){ // this means that we never found the process
+		release(&wait_lock); // releasing the lock from before the loop
+		return -1;
+	}
+	acquire(&current_process->lock); // locking to access the info safe
+	int current_priority = current_process->priority; //storing the priority of the process being called 
+	release(&current_process->lock); //realesing the lock since done
+
+	if(priority_num < current_priority){ //smaller num r higher priority
+		release(&wait_lock);
+		return -1;
+	}
+
+	acquire(&found->lock); //locking beofre chaning priorirty 
+	found->priority = priority_num; //updating the prioirty
+	release(&found->lock); //releasing the lock since done updating
+
+	release(&wait_lock); //releasing the wait lock since done with parent pointer 
+	return 0;	//re turin 0 since it was successful	
 }
