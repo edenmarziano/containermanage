@@ -108,6 +108,7 @@ int          either_copyin(void *dst, int user_src, uint64 src, uint64 len);
 void         procdump(void);
 
 int cm_create_and_enter(void);
+int cm_maxproc(int);
 
 // swtch.S
 void swtch(struct context *, struct context *);

@@ -22,3 +22,4 @@
 #define SYS_close 21
 #define SYS_cm_create_and_enter 32
 #define SYS_cm_setroot 33
+#define SYS_cm_maxproc 34

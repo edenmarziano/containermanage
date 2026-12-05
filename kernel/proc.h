@@ -119,6 +119,7 @@ struct proc {
 
 	// wait_lock must be held when using this:
 	struct proc *parent; // Parent process
+	struct proc_limit *limit; // shared process limit; 0 means unrestricted
 
 	// these are private to the process, so p->lock need not be held.
 	uint64            kstack;        // Virtual address of kernel stack
@@ -144,5 +145,4 @@ struct proc {
 
 	struct inode *fsroot; // root of the filesystem for this process
 	int container_id; // id of the container this process belongs to and 0 means outside a container 
-	struct proc_limit *limit; // shared process limit; 0 means unrestricted
 };

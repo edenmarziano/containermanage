@@ -96,3 +96,13 @@ sys_cm_create_and_enter(void)
 {
         return cm_create_and_enter();
 }
+
+uint64
+sys_cm_maxproc(void)
+{
+        int nproc;
+
+        argint(0, &nproc);
+        return cm_maxproc(nproc);
+}
+
