@@ -144,6 +144,7 @@ UPROGS=\
 	$U/_cmtest1\
 	$U/_cmtest2\
 	$U/_cmtest2old\
+	$U/_cm3fork\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)

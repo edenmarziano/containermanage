@@ -211,6 +211,53 @@ main(int argc, char *argv[])
   printf("Container manager started\n");
   printf("Process limit: %d\n", c.nproc);
   printf("Raw JSON: %s\n", json); // print the raw JSON string
+
+
+  // enter container
+  int pid = fork();
+  if(pid < 0 )
+  {
+    printf("error forking container manager\n");
+    exit(1);
+
+  }
+  else if (pid == 0)
+  {
+
+    // child process 
+    if (cm_create_and_enter() != 0) {
+      printf("FAIL: could not enter container\n");
+      exit(1);
+    }
+
+    // set root and process limit
+    if (cm_setroot(c.fs, strlen(c.fs)) != 0) {
+      fprintf(2, "cm: could not set root to %s\n", c.fs);
+      exit(1);
+    }
+
+    if (cm_maxproc(c.nproc) != 0) {
+      fprintf(2, "cm: could not set process limit to %d\n", c.nproc);
+      exit(1);
+    }
+
+    // execute the initial program
+    char *init_argv[] = { c.init, 0 };
+
+    exec(c.init, init_argv);
+    fprintf(2, "cm: could not execute %s\n", c.init);
+    exit(1);
+
+  }
+    int status;
+    if (wait(&status) != pid || status != 0) {
+      printf("cm: container child failed\n");
+      exit(1);
+    }
+
+
+
+
   exit(0);
 }
 
