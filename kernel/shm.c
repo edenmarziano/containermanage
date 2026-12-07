@@ -187,7 +187,7 @@ shmrem(char *name)
 }
 
 // unmap every region of process p from page table pt
-//called from exit(), exec() (with the old page table) and freeproc(), so a page table is never freed while a shared page is still mapped in it.
+////called from exit() and exec() (with the old page table), so a page table is never freed while a shared page is still mapped in it
 void
 shmcleanup(struct proc *p, pagetable_t pt)
 {

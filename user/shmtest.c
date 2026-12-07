@@ -1,4 +1,5 @@
-//tests for shared memory (shm_get / shm_rem) level 0 and level 1
+//tests for shared memory (shm_get, shm_rem)
+//levels 0-3
 
 #include "kernel/types.h"
 #include "kernel/stat.h"
@@ -306,39 +307,6 @@ static void t_syscall_io(void){
 	shm_rem("io2");
 }
 
-int
-main(int argc, char *argv[])
-{
-	int level = -1; // -1 = all levels
-
-	if (argc > 1) level = atoi(argv[1]);
-
-	if (level == -1 || level == 0) {
-		printf("=== shared memory level 0: system calls and tracking ===\n");
-		t_basic();
-		t_bad_args();
-		t_names();
-		t_proc_limit();
-		t_global_limit();
-		t_sbrk();
-	}
-	if (level == -1 || level == 1) {
-		printf("=== shared memory level 1: sharing between processes ===\n");
-		t_share_two_procs();
-		t_refcount();
-		t_rem_unmaps();
-		t_syscall_io();
-	}
-
-	if (failures == 0) {
-		printf("ALL SHM TESTS PASSED\n");
-		exit(0);
-	}
-	printf("%d SHM TEST(S) FAILED\n", failures);
-	exit(1);
-	return 1; // not reached
-}
-
 //level 2 shared memory across fork
 //The parent maps two regions and writes 11 and 12, then forks.
 //Without calling shm_get, the child reads 11 and 12, so the mappings came with fork.
@@ -573,22 +541,27 @@ main(int argc, char *argv[])
 		t_global_limit();
 		t_sbrk();
 	}
-	// if (level == -1 || level == 1) {
-	// 	printf("shared memory level 1: sharing between processes\n");
-	// 	t_share_two_procs();
-	// 	t_refcount();
-	// 	t_rem_unmaps();
-	// 	t_syscall_io();
-	// }
-	// if (level == -1 || level == 2) {
-	// 	printf("shared memory level 2: fork\n");
-	// 	t_fork_inherit();
-	// }
-	// if (level == -1 || level == 3) {
-	// 	printf("=== shared memory level 3: fork/exit/exec reference counts ===\n");
-	// 	t_exit_frees();
-	// 	t_fork_exit_count();
-	// }
+	if (level == -1 || level == 1) {
+		printf("shared memory level 1: sharing between processes\n");
+		t_share_two_procs();
+		t_refcount();
+		t_rem_unmaps();
+		t_syscall_io();
+	}
+	if (level == -1 || level == 2) {
+		printf("shared memory level 2: fork\n");
+		t_fork_inherit();
+		t_fork_grandchild();
+		t_fork_child_rem();
+	}
+	if (level == -1 || level == 3) {
+		printf("shared memory level 3: fork/exit/exec reference counts\n");
+		t_exit_frees();
+		t_fork_exit_count();
+		t_creator_exits_first();
+		t_exit_no_leak();
+		t_exec();
+	}
 
 	if (failures == 0) {
 		printf("ALL SHM TESTS PASSED\n");
