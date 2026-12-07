@@ -27,7 +27,49 @@ shminit(void)
 	initlock(&shmtable.lock, "shmtable");
 }
 
-// Drop one reference to r and free the page when nobody uses it anymore.
+
+//Copy the name argument into buf. Fails if it is NULL, a bad pointer, empty or too long
+static int
+argshmname(char *buf)
+{
+	uint64 addr;
+
+	argaddr(0, &addr);
+	if (addr == 0){
+		return -1;
+	}
+	if (argstr(0, buf, SHM_NAMELEN) < 0){
+		return -1;
+	}
+	if (buf[0] == 0){
+
+	}
+	return 0;
+}
+
+uint64
+sys_shm_get(void)
+{
+	char name[SHM_NAMELEN];
+
+	if(argshmname(name) < 0){
+		return 0;
+	} 
+	return shmget(name);
+}
+
+uint64
+sys_shm_rem(void)
+{
+	char name[SHM_NAMELEN];
+
+	if (argshmname(name) < 0){
+		 return -1;
+	}
+	return shmrem(name);
+}
+
+//Drop one reference to r and free the page when nobody uses it anymore
 static void
 shmput(struct shmregion *r)
 {
@@ -38,7 +80,7 @@ shmput(struct shmregion *r)
 	}
 }
 
-// Unmap slot i of process p from page table pt and drop the reference
+//unmap slot i of process p from page table pt and drop the reference
 static void
 shmunmapslot(struct proc *p, pagetable_t pt, int i)
 {
@@ -75,7 +117,7 @@ shmget(char *name)
 		}
 	}
 
-	// find a free slot in this process
+	//find a free slot in this process
 	for (i = 0; i < NOSHM; i++) {
 		if (p->shms[i] == 0) {
 			slot = i;
