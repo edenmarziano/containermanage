@@ -9,6 +9,10 @@
 struct cpu cpus[NCPU];
 
 struct proc proc[NPROC];
+struct proc *fp_pqueue[PRIO_MAX + 1]; //an array of pointers where each index is a prirority lvel (lvl2)
+int fp_pqueue_proc[PRIO_MAX + 1]; // tells us if the queue is empty or has a process in the array   (lvl2)
+struct proc *fp_pqueue_tail[PRIO_MAX + 1]; //for the round robin quque need the tail for the back on queue (lvl 2)
+struct spinlock fp_lock; // lock for priority queue so that only one CPU would be able to change at a time(lvl2)
 
 struct proc *initproc;
 
@@ -42,6 +46,88 @@ proc_mapstacks(pagetable_t kpgtbl)
 	}
 }
 
+void fp_enqueue(struct proc *process) { //helper function for (level 2) this function adds the procees to the pqueue
+	int priority = process->priority; //storing the priority of the process 
+	acquire(&fp_lock); //locking in order to read / cahnge info
+	//sanity check to avoid duplication fo process in queue
+	if(process->fp_queued == 1){ // making sure process is alr in the pqueue
+		release(&fp_lock); //releasing the lock since process is in the ueue 
+		return;
+	}
+	process->fp_nextprocess = 0; //pointer to th e next orocess
+	process->fp_prevprocess = 0; // pointer to the previous process
+	if(fp_pqueue[priority] == 0){ // checking if the priioryt has a process or not in the index
+		fp_pqueue[priority] = process; // making the first process as head
+		fp_pqueue_tail[priority] = process; // last process as tail 
+
+	} else { // means that queue has a process
+		fp_pqueue_tail[priority]->fp_nextprocess = process; //the last process is now the new process 
+		process->fp_prevprocess=fp_pqueue_tail[priority];
+		fp_pqueue_tail[priority] = process; //updating the tail pointer since new proces is at the tail 
+	}
+	process->fp_queued = 1; //added the process to queue so updating the variable to be 1
+	fp_pqueue_proc[priority] = 1; // updating the status to say that it has a process in that index
+
+	release(&fp_lock); //releasing the lock since done 
+}
+
+int fp_dequeue(struct proc *process){ // helper finction for level 2  that removes the process from queue
+	int priority = process->priority; 
+	acquire(&fp_lock);
+	if(process->fp_queued == 0){ //checking if there is process in queue
+		release(&fp_lock);
+		return 0;
+	}
+	if(process->fp_prevprocess != 0) { // checking for if the porcess has aprevious process in queue 
+		process->fp_prevprocess->fp_nextprocess = process->fp_nextprocess;
+	} else { //process didnt have a prev
+		fp_pqueue[priority] = process->fp_nextprocess; // removing the head process 
+	}
+	if(process->fp_nextprocess != 0) { //checking if process has next process in queue 
+		process->fp_nextprocess->fp_prevprocess = process->fp_prevprocess;
+	} else { // means no process next 
+		fp_pqueue_tail[priority] = process->fp_prevprocess; //making the tail be the prev process 
+	}
+	process->fp_nextprocess = 0; //resetting the process vriables since removing process
+    process->fp_prevprocess = 0;
+    process->fp_queued = 0;
+	if(fp_pqueue[priority] == 0){ //checking if empty 
+		fp_pqueue_proc[priority] = 0; //updating staut of queue to being empty 
+	}
+	release(&fp_lock); // realesing isnce done 
+	return 1; // retuirng one to show that it removed succeffulyy 
+}
+
+static struct proc *fp_get_next_process(void){
+    struct proc *process;
+    int priority;
+    acquire(&fp_lock); //locking to safely access 
+    priority = -1; //-1 so that it can be that theres no nonempty queue found 
+    for (int j = 0; j <= PRIO_MAX; j++) { //iterating throug the prioirty levels to get the highest one that has processes 
+        if (fp_pqueue_proc[j] == 1) { 
+            priority = j; //stroign the highest priority level 
+            break; // stopping since found the highest priority
+        }
+    }
+    if (priority == -1) { // this means there r no processes that are waitign 
+        release(&fp_lock); // unlocking 
+        return 0; //returing 0 since no process to schedule
+    }
+    process = fp_pqueue[priority]; //getting first process from the highest prioority queue 
+    fp_pqueue[priority] = process->fp_nextprocess; //changign the head to the next proces 
+    if (fp_pqueue[priority] == 0) { 
+        fp_pqueue_tail[priority] = 0; //resetting th t ail since queue is empty now 
+        fp_pqueue_proc[priority] = 0; //status as 0 since empty
+    } else {
+        fp_pqueue[priority]->fp_prevprocess = 0; //making head the first process 
+    }
+    process->fp_nextprocess = 0; //resetting 
+    process->fp_prevprocess = 0;
+    process->fp_queued = 0; 
+    release(&fp_lock); //unlocking 
+    return process; //returnign process to scheduler 
+}
+
 // initialize the proc table.
 void
 procinit(void)
@@ -50,11 +136,18 @@ procinit(void)
 
 	initlock(&pid_lock, "nextpid");
 	initlock(&wait_lock, "wait_lock");
+	initlock(&fp_lock,"fp_lock"); //this allows us to access the priority queue safely (lvl2)
 	for (p = proc; p < &proc[NPROC]; p++) {
 		initlock(&p->lock, "proc");
 		p->state  = UNUSED;
 		p->kstack = KSTACK((int)(p - proc));
 	}
+
+	for (int i = 0; i <= PRIO_MAX; i++) { //added the for loop to create the values for the fp queue status to tell if there is a process or not
+        fp_pqueue_proc[i] = 0;
+		fp_pqueue[i] = 0;
+    	fp_pqueue_tail[i] = 0;
+    }
 }
 
 // Must be called with interrupts disabled,
@@ -124,6 +217,10 @@ found:
 	p->pid   = allocpid();
 	p->state = USED;
 	p->priority = 0; // initializing the process priority to 0 
+	//added level 2 variables for the fp queue (lvl2)
+	p->fp_nextprocess = 0; 
+	p->fp_prevprocess = 0;
+	p->fp_queued = 0;
 
 	// Allocate a trapframe page.
 	if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
@@ -244,6 +341,7 @@ userinit(void)
 	p->cwd = namei("/");
 
 	p->state = RUNNABLE;
+	fp_enqueue(p); //adding the proccess to the priority queue (lvl 2)
 
 	release(&p->lock);
 }
@@ -316,6 +414,7 @@ fork(void)
 
 	acquire(&np->lock);
 	np->state = RUNNABLE;
+	fp_enqueue(np); //added this for level 2 code(lvl2)
 	release(&np->lock);
 
 	return pid;
@@ -451,7 +550,21 @@ scheduler(void)
 		// turned off; enable them to avoid a deadlock if all
 		// processes are waiting.
 		intr_on();
-
+		p = fp_get_next_process(); //added for level 2 code to make it in O(1) time 
+		if(p != 0){
+			acquire(&p->lock); //locking to access safe
+			if(p->state == RUNNABLE){ 
+				p->state = RUNNING; //change state
+				c->proc = p; //telling the cpu which process is running 
+				swtch(&c->context, &p->context); //switching from the cpu scheduler to process 
+				c->proc = 0; //restting the cpu's current process 
+			}
+			release(&p->lock); //unlocking 
+		} else{
+			intr_on(); //following given format and doing interrupts 
+			asm volatile("wfi"); //CPU to sleep till an interrupt 
+		}
+		/* 
 		int found = 0;
 		for (p = proc; p < &proc[NPROC]; p++) {
 			acquire(&p->lock);
@@ -474,7 +587,7 @@ scheduler(void)
 			// nothing to run; stop running on this core until an interrupt.
 			intr_on();
 			asm volatile("wfi");
-		}
+		}*/
 	}
 }
 
@@ -508,6 +621,7 @@ yield(void)
 	struct proc *p = myproc();
 	acquire(&p->lock);
 	p->state = RUNNABLE;
+	fp_enqueue(p);// level 2 code 
 	sched();
 	release(&p->lock);
 }
@@ -577,7 +691,9 @@ wakeup(void *chan)
 	for (p = proc; p < &proc[NPROC]; p++) {
 		if (p != myproc()) {
 			acquire(&p->lock);
-			if (p->state == SLEEPING && p->chan == chan) { p->state = RUNNABLE; }
+			if (p->state == SLEEPING && p->chan == chan) { p->state = RUNNABLE; 
+				fp_enqueue(p);// level 2 code
+			 }
 			release(&p->lock);
 		}
 	}
@@ -598,6 +714,7 @@ kill(int pid)
 			if (p->state == SLEEPING) {
 				// Wake process from sleep().
 				p->state = RUNNABLE;
+				fp_enqueue(p);// level 2 code
 			}
 			release(&p->lock);
 			return 0;

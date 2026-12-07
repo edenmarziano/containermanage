@@ -108,7 +108,11 @@ struct proc {
 	int            killed; // If non-zero, have been killed
 	int            xstate; // Exit status to be returned to parent's wait
 	int            pid;    // Process ID
-	int priority; 
+	int priority; //priority
+	struct proc *fp_nextprocess; //in priority queue pointer to next process (lvl 2)
+	struct proc *fp_prevprocess; // in priority queue pointer to previous porcess (lvl 2)
+	int fp_queued; // variable stores if the process is in the queue or not (lvl2) 
+
 
 	// wait_lock must be held when using this:
 	struct proc *parent; // Parent process

@@ -158,8 +158,13 @@ sys_prio_set(void){
 		return -1;
 	}
 
+    //level 2 code
 	acquire(&found->lock); //locking beofre chaning priorirty 
+	int remove_queue = fp_dequeue(found); //removing a process from the old queue if it was there before in queue (level 2)
 	found->priority = priority_num; //updating the prioirty
+	if(remove_queue == 1){ 
+		fp_enqueue(found); //adding it to the new queue if it was previously queued
+	}
 	release(&found->lock); //releasing the lock since done updating
 
 	release(&wait_lock); //releasing the wait lock since done with parent pointer 

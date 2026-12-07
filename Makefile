@@ -141,6 +141,7 @@ UPROGS=\
 	$U/_zombie\
 	$U/_schedLvl0_test\
 	$U/_schedLvl1_test\
+	$U/_schedLvl2_test\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
