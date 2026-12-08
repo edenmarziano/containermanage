@@ -22,6 +22,20 @@ int   getpid(void);
 char *sbrk(int);
 int   sleep(int);
 int   uptime(void);
+int   mutex_create(char*);
+int   mutex_delete(int);
+int mutex_lock(int);
+int mutex_unlock(int); 
+int cv_wait(int);
+int cv_signal(int); 
+
+int cm_create_and_enter(void);
+int cm_setroot(char *path, int path_len);
+int cm_maxproc(int nproc);
+
+char *shm_get(char *);
+int   shm_rem(char *);
+
 
 // ulib.c
 int   stat(const char *, struct stat *);

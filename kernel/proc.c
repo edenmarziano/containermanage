@@ -15,6 +15,17 @@ struct proc *initproc;
 int             nextpid = 1;
 struct spinlock pid_lock;
 
+
+static int next_container_id = 1; // 0 is reserved for no container
+static struct spinlock container_lock; // protects ID allocation
+
+
+// Shared process limit records
+static struct proc_limit proc_limits[NPROC];
+//static struct spinlock limit_lock;
+
+
+
 extern void forkret(void);
 static void freeproc(struct proc *p);
 
@@ -50,6 +61,8 @@ procinit(void)
 
 	initlock(&pid_lock, "nextpid");
 	initlock(&wait_lock, "wait_lock");
+
+	initlock(&container_lock, "container");
 	for (p = proc; p < &proc[NPROC]; p++) {
 		initlock(&p->lock, "proc");
 		p->state  = UNUSED;
@@ -101,6 +114,125 @@ allocpid()
 	return pid;
 }
 
+
+// Create a container identity and enter it
+// Return 0 on success, -1 if already in a container or IDs are exhausted
+int
+cm_create_and_enter(void)
+{
+        struct proc *p = myproc();
+
+        if (p->container_id != 0)
+		{
+                return -1;
+		}
+        acquire(&container_lock);
+
+        // Stop before incrementing would overflow a signed int
+        if (next_container_id == 2147483647)
+		 {
+                release(&container_lock);
+                return -1;
+        }
+
+        p->container_id = next_container_id; 
+        next_container_id++;
+
+        release(&container_lock);
+        return 0;
+}
+
+// Caller must hold wait_lock to keep parent relationships stable
+static int
+in_subtree(struct proc *candidate, struct proc *root)
+{
+    while (candidate != 0) {
+        if (candidate == root)
+		{
+            return 1;
+		}
+        candidate = candidate->parent;
+    }
+
+    return 0;
+}
+
+
+int 
+cm_maxproc(int nproc)
+{
+	struct proc *p = myproc();
+
+	// check if outside a container or nproc < 1
+	if (p->container_id == 0 || nproc < 1) {
+		return -1;
+	}
+
+	struct proc *members[NPROC];
+	int count = 0;
+
+	acquire(&wait_lock); // to keep subtree stable 
+
+	// scan the process table 
+	for (struct proc *pp = proc; pp < &proc[NPROC]; pp++) {
+		acquire(&pp->lock);
+
+		// count the caller its descendants alive 
+		if (pp->state != UNUSED && pp->state != ZOMBIE &&
+			in_subtree(pp, p)) {
+			// reject if any member already has a limit
+			if (pp->limit != 0) {
+				release(&pp->lock);
+				release(&wait_lock);
+				return -1;
+			}
+			// add to members list
+			members[count++] = pp;
+		}
+
+		release(&pp->lock);
+	}
+
+	// must fit with those that are already alive 
+	if (count > nproc) {
+		release(&wait_lock);
+		return -1;
+	}
+
+	// find an unused proc_limit record
+	struct proc_limit *limit = 0;
+
+	for (int i = 0; i < NPROC; i++) {
+		if (proc_limits[i].used == 0) {
+			limit = &proc_limits[i];
+			break;
+		}
+	}
+
+	if (limit == 0) {
+		release(&wait_lock);
+		return -1;
+	}
+
+	limit->used = 1;
+	limit->maxproc = nproc;
+
+	// uses one live slot and holds one ref
+	limit->live = count;
+	limit->refs = count;
+
+	// assign the limit to all members of the subtree
+	for (int i = 0; i < count; i++) {
+		members[i]->limit = limit;
+	}
+
+	release(&wait_lock);
+	return 0;
+
+
+}
+
+
 // Look in the process table for an UNUSED proc.
 // If found, initialize state required to run in the kernel,
 // and return with p->lock held.
@@ -124,6 +256,15 @@ found:
 	p->pid   = allocpid();
 	p->state = USED;
 
+	p->fsroot = 0; // no filesystem root yet
+	p->container_id = 0; // not in a container yet
+	p->limit = 0; // no process limit assigned yet
+
+	for (int i = 0; i < NOMUX; i++) {
+		p->muxes[i] = 0; 
+	}
+
+
 	// Allocate a trapframe page.
 	if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
 		freeproc(p);
@@ -138,7 +279,7 @@ found:
 	p->pagetable = proc_pagetable(p);
 	if (p->pagetable == 0) {
 		freeproc(p);
-		release(&p->lock);
+		release(&p->lock); 
 		return 0;
 	}
 
@@ -160,7 +301,9 @@ freeproc(struct proc *p)
 	if (p->trapframe) kfree((void *)p->trapframe);
 	p->trapframe = 0;
         p->pagetable_proc = 0;
-	if (p->pagetable) proc_freepagetable(p->pagetable, p->sz);
+	if (p->pagetable) {
+		proc_freepagetable(p->pagetable, p->sz);
+	}
 	p->pagetable = 0;
 	p->sz        = 0;
 	p->pid       = 0;
@@ -169,6 +312,9 @@ freeproc(struct proc *p)
 	p->chan      = 0;
 	p->killed    = 0;
 	p->xstate    = 0;
+	for (int i = 0; i < NOMUX; i++) {
+		p->muxes[i] = 0; 
+	}
 	p->state     = UNUSED;
 }
 
@@ -284,6 +430,12 @@ fork(void)
 		return -1;
 	}
 	np->sz = p->sz;
+	// child shares the parent's shared memory regions
+	if (shmfork(p, np) < 0) {
+		freeproc(np);
+		release(&np->lock);
+		return -1;
+	}
 
 	// copy saved user registers.
 	*(np->trapframe) = *(p->trapframe);
@@ -291,24 +443,48 @@ fork(void)
 	// Cause fork to return 0 in the child.
 	np->trapframe->a0 = 0;
 
+	release(&np->lock);
+	acquire(&wait_lock);
+	acquire(&np->lock);
+
+	// read the parent's limit while holding the lock used by cm_maxproc
+
+	struct proc_limit *limit = p->limit;
+	if (limit != 0) {
+        if (limit->live >= limit->maxproc) {
+				shmcleanup(np, np->pagetable);
+                freeproc(np);
+                release(&np->lock);
+                release(&wait_lock);
+                return -1;
+        }
+
+        // the child uses one slot and holds one ref
+        limit->live++;
+        limit->refs++;
+        np->limit = limit;
+	}
+
 	// increment reference counts on open file descriptors.
 	for (i = 0; i < NOFILE; i++)
 		if (p->ofile[i]) np->ofile[i] = filedup(p->ofile[i]);
 	np->cwd = idup(p->cwd);
 
+	if(p->fsroot != 0) {
+		np->fsroot = idup(p->fsroot);
+	}
+
+	np->container_id = p->container_id; // inherit container membership
+
 	safestrcpy(np->name, p->name, sizeof(p->name));
 
 	pid = np->pid;
 
-	release(&np->lock);
-
-	acquire(&wait_lock);
 	np->parent = p;
-	release(&wait_lock);
+    np->state = RUNNABLE;
+    release(&np->lock);
+    release(&wait_lock);
 
-	acquire(&np->lock);
-	np->state = RUNNABLE;
-	release(&np->lock);
 
 	return pid;
 }
@@ -347,10 +523,19 @@ exit(int status)
 		}
 	}
 
+	shmcleanup(p, p->pagetable); //unmap all shared memory
+
+
+	muxcleanup(p); 
+
 	begin_op();
 	iput(p->cwd);
+	if (p->fsroot != 0) {
+		iput(p->fsroot); // release the ref 
+	}
 	end_op();
 	p->cwd = 0;
+	p->fsroot = 0;
 
 	acquire(&wait_lock);
 
@@ -364,6 +549,12 @@ exit(int status)
 
 	p->xstate = status;
 	p->state  = ZOMBIE;
+
+	// an exited process will give back its slot 
+	if(p->limit != 0)
+	{
+		p->limit->live--;
+	}
 
 	release(&wait_lock);
 
@@ -403,6 +594,14 @@ wait(uint64 addr)
 						release(&pp->lock);
 						release(&wait_lock);
 						return -1;
+					}
+					//reaping the child drops its ref in the shared rec 
+					if(pp->limit != 0) {
+						struct proc_limit *limit = pp->limit;
+						pp->limit = 0;
+						if(--limit->refs == 0) {
+							limit->used = 0;
+						}
 					}
 					freeproc(pp);
 					release(&pp->lock);

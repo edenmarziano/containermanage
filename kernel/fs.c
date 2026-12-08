@@ -624,13 +624,22 @@ static struct inode *
 namex(char *path, int nameiparent, char *name)
 {
 	struct inode *ip, *next;
+	struct proc *p = myproc(); // creats a pointer to the current process
 
 	if (*path == '/')
-		ip = iget(ROOTDEV, ROOTINO);
+		if(p != 0 && p->fsroot != 0)
+		{
+			ip = idup(p->fsroot);
+		}
+		else
+		{
+			ip = iget(ROOTDEV, ROOTINO);
+		}
 	else
 		ip = idup(myproc()->cwd);
 
 	while ((path = skipelem(path, name)) != 0) {
+
 		ilock(ip);
 		if (ip->type != T_DIR) {
 			iunlockput(ip);
@@ -641,6 +650,13 @@ namex(char *path, int nameiparent, char *name)
 			iunlock(ip);
 			return ip;
 		}
+		// prevent ... from esc the rest root 
+		if (p != 0 && p->fsroot != 0 && ip == p->fsroot &&
+   			namecmp(name, "..") == 0) {
+        	iunlock(ip);
+        	continue;
+		}
+
 		if ((next = dirlookup(ip, name, 0)) == 0) {
 			iunlockput(ip);
 			return 0;

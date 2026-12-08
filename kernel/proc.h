@@ -18,6 +18,12 @@ struct context {
 	uint64 s11;
 };
 
+
+struct shmregion;
+
+struct mutex; 
+
+
 // per-process data for the trap handling code in trampoline.S.
 // sits in a page by itself just under the trampoline page in the
 // user page table. not specially mapped in the kernel page table.
@@ -98,6 +104,14 @@ enum procstate
 	ZOMBIE
 };
 
+// Shared accounting for a process limited subtree
+struct proc_limit {
+    int used;
+    int maxproc;
+    int live;
+    int refs;
+};
+
 // Per-process state
 struct proc {
 	struct spinlock lock;
@@ -111,6 +125,7 @@ struct proc {
 
 	// wait_lock must be held when using this:
 	struct proc *parent; // Parent process
+	struct proc_limit *limit; // shared process limit; 0 means unrestricted
 
 	// these are private to the process, so p->lock need not be held.
 	uint64            kstack;        // Virtual address of kernel stack
@@ -132,4 +147,16 @@ struct proc {
 	struct file      *ofile[NOFILE]; // Open files
 	struct inode     *cwd;           // Current directory
 	char              name[16];      // Process name (debugging)
+
+
+
+
+	struct inode *fsroot; // root of the filesystem for this process
+	int container_id; // id of the container this process belongs to and 0 means outside a container 
+
+	struct shmregion *shms[NOSHM];   // Shared memory: slot i is mapped at a fixed address
+
+
+	struct mutex *muxes[NOMUX]; 
+
 };

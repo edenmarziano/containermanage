@@ -17,6 +17,16 @@ void        bwrite(struct buf *);
 void        bpin(struct buf *);
 void        bunpin(struct buf *);
 
+//mutex.c
+void muxinit(void); 
+int muxcreate(char*);
+int muxdelete(int);
+void muxcleanup(struct proc *); 
+int muxlock(int);
+int muxunlock(int); 
+int muxcvwait(int);
+int muxcvsignal(int); 
+
 // console.c
 void consoleinit(void);
 void consoleintr(int);
@@ -106,6 +116,18 @@ void         yield(void);
 int          either_copyout(int user_dst, uint64 dst, void *src, uint64 len);
 int          either_copyin(void *dst, int user_src, uint64 src, uint64 len);
 void         procdump(void);
+
+
+int cm_create_and_enter(void);
+int cm_maxproc(int);
+
+// shm.c
+void   shminit(void);
+uint64 shmget(char *);
+int    shmrem(char *);
+void   shmcleanup(struct proc *, pagetable_t);
+int    shmfork(struct proc *, struct proc *);
+
 
 // swtch.S
 void swtch(struct context *, struct context *);
