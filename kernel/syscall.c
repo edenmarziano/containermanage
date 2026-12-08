@@ -122,6 +122,13 @@ extern uint64 sys_unlink(void);
 extern uint64 sys_link(void);
 extern uint64 sys_mkdir(void);
 extern uint64 sys_close(void);
+extern uint64 sys_mutex_create(void);
+extern uint64 sys_mutex_delete(void);
+extern uint64 sys_mutex_lock(void);
+extern uint64 sys_mutex_unlock(void); 
+extern uint64 sys_cv_wait(void);
+extern uint64 sys_cv_signal(void); 
+
 
 extern uint64 sys_cm_create_and_enter(void);
 extern uint64 sys_cm_setroot(void);
@@ -145,6 +152,12 @@ static uint64 (*syscalls[])(void) = {
   [SYS_cm_maxproc] sys_cm_maxproc,
   [SYS_shm_get] sys_shm_get,
   [SYS_shm_rem] sys_shm_rem,
+  [SYS_mutex_create] sys_mutex_create,
+  [SYS_mutex_delete] sys_mutex_delete,
+  [SYS_mutex_lock] sys_mutex_lock,
+  [SYS_mutex_unlock] sys_mutex_unlock,
+  [SYS_cv_wait] sys_cv_wait,
+  [SYS_cv_signal] sys_cv_signal,
 };
 
 void

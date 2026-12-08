@@ -255,9 +255,16 @@ allocproc(void)
 found:
 	p->pid   = allocpid();
 	p->state = USED;
+
 	p->fsroot = 0; // no filesystem root yet
 	p->container_id = 0; // not in a container yet
 	p->limit = 0; // no process limit assigned yet
+
+	for (int i = 0; i < NOMUX; i++) {
+		p->muxes[i] = 0; 
+	}
+
+
 	// Allocate a trapframe page.
 	if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
 		freeproc(p);
@@ -305,6 +312,9 @@ freeproc(struct proc *p)
 	p->chan      = 0;
 	p->killed    = 0;
 	p->xstate    = 0;
+	for (int i = 0; i < NOMUX; i++) {
+		p->muxes[i] = 0; 
+	}
 	p->state     = UNUSED;
 }
 
@@ -442,6 +452,7 @@ fork(void)
 	struct proc_limit *limit = p->limit;
 	if (limit != 0) {
         if (limit->live >= limit->maxproc) {
+				shmcleanup(np, np->pagetable);
                 freeproc(np);
                 release(&np->lock);
                 release(&wait_lock);
@@ -511,7 +522,12 @@ exit(int status)
 			p->ofile[fd] = 0;
 		}
 	}
+
 	shmcleanup(p, p->pagetable); //unmap all shared memory
+
+
+	muxcleanup(p); 
+
 	begin_op();
 	iput(p->cwd);
 	if (p->fsroot != 0) {

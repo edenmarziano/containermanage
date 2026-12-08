@@ -29,7 +29,8 @@ OBJS = \
   $K/kernelvec.o \
   $K/plic.o \
   $K/virtio_disk.o \
-  $K/shm.o 
+  $K/shm.o \
+  $K/mutex.o
 
 # riscv64-unknown-elf- or riscv64-linux-gnu-
 # perhaps in /opt/riscv/bin
@@ -147,6 +148,11 @@ UPROGS=\
 	$U/_cmtest2old\
 	$U/_cm3fork\
 	$U/_shmtest\
+	$U/_muxlvl0\
+	$U/_muxlvl1\
+	$U/_muxlvl2\
+	$U/_muxlvl3
+
 
 
 fs.img: mkfs/mkfs README $(UPROGS)

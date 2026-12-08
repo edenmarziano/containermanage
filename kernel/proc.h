@@ -18,7 +18,11 @@ struct context {
 	uint64 s11;
 };
 
+
 struct shmregion;
+
+struct mutex; 
+
 
 // per-process data for the trap handling code in trampoline.S.
 // sits in a page by itself just under the trampoline page in the
@@ -146,9 +150,13 @@ struct proc {
 
 
 
+
 	struct inode *fsroot; // root of the filesystem for this process
 	int container_id; // id of the container this process belongs to and 0 means outside a container 
 
 	struct shmregion *shms[NOSHM];   // Shared memory: slot i is mapped at a fixed address
+
+
+	struct mutex *muxes[NOMUX]; 
 
 };

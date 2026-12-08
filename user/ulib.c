@@ -1,4 +1,5 @@
 #include "kernel/types.h"
+#include "kernel/param.h"
 #include "kernel/stat.h"
 #include "kernel/fcntl.h"
 #include "user/user.h"
@@ -130,4 +131,15 @@ void *
 memcpy(void *dst, const void *src, uint n)
 {
 	return memmove(dst, src, n);
+}
+
+static uint *fwords[NOMUX]; 
+
+int fmutex_create(char *name, uint *word) {
+	int id = mutex_create(name);
+
+	if (id >= 0) {
+		fwords[id] = word;
+	}
+	return id; 
 }

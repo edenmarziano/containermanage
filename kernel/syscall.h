@@ -21,10 +21,19 @@
 #define SYS_mkdir 20
 #define SYS_close 21
 
+
 #define SYS_cm_create_and_enter 32
 #define SYS_cm_setroot 33
 #define SYS_cm_maxproc 34
 
 #define SYS_shm_get 28
 #define SYS_shm_rem 29
+
+
+#define SYS_mutex_create 22
+#define SYS_mutex_delete 23
+#define SYS_mutex_lock 24
+#define SYS_mutex_unlock 25 
+#define SYS_cv_wait 26
+#define SYS_cv_signal 27
 

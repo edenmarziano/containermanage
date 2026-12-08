@@ -110,6 +110,7 @@ exec(char *path, char **argv)
 	p->trapframe->sp  = sp;        // initial stack pointer
 	shmcleanup(p, oldpagetable); //the new program starts with no shared memory
 	proc_freepagetable(oldpagetable, oldsz);
+	muxcleanup(p); 
 
 	return argc; // this ends up in a0, the first argument to main(argc, argv)
 
