@@ -35,15 +35,9 @@ argshmname(char *buf)
 	uint64 addr;
 
 	argaddr(0, &addr);
-	if (addr == 0){
-		return -1;
-	}
-	if (argstr(0, buf, SHM_NAMELEN) < 0){
-		return -1;
-	}
-	if (buf[0] == 0){
-
-	}
+	if (addr == 0) return -1;// NULL name
+	if (argstr(0, buf, SHM_NAMELEN) < 0) return -1;// bad pointer or too long
+	if (buf[0] == 0) return -1;// empty name ""
 	return 0;
 }
 
