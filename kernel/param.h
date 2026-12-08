@@ -13,3 +13,4 @@
 #define MAXPATH 128               // maximum file path name
 #define USERSTACK 1               // user stack pages
 #define PRIO_MAX 15 //maximum priority level LVL 1
+#define HFS_PRIO_MAX 4 //max prioirty levels for HFS queue (level 3) 

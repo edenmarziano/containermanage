@@ -110,6 +110,8 @@ int          either_copyin(void *dst, int user_src, uint64 src, uint64 len);
 void         procdump(void);
 int fp_dequeue(struct proc*); // lvl 2 code helper functions
 void fp_enqueue(struct proc*); // lvl 2 code helper functions 
+int hfs_dequeue(struct proc*); //lvl3 code helper functions
+void hfs_enqueue(struct proc*); //lvl3 code helper functions 
 // swtch.S
 void swtch(struct context *, struct context *);
 

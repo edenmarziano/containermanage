@@ -14,6 +14,11 @@ int fp_pqueue_proc[PRIO_MAX + 1]; // tells us if the queue is empty or has a pro
 struct proc *fp_pqueue_tail[PRIO_MAX + 1]; //for the round robin quque need the tail for the back on queue (lvl 2)
 struct spinlock fp_lock; // lock for priority queue so that only one CPU would be able to change at a time(lvl2)
 
+struct proc *hfs_pqueue[HFS_PRIO_MAX + 1]; //an array of pointers where each index is a hfs lvel (lvl3)
+int hfs_pqueue_proc[HFS_PRIO_MAX + 1]; // tells us if the queue is empty or has a process in the array (lvl3)
+struct proc *hfs_pqueue_tail[HFS_PRIO_MAX + 1]; //for the round robin quque need the tail for the back on queue (lvl3)
+struct spinlock hfs_lock; // lock for hfs queue so that only one CPU would be able to change at a time(lvl3)
+
 struct proc *initproc;
 
 int             nextpid = 1;
@@ -98,7 +103,7 @@ int fp_dequeue(struct proc *process){ // helper finction for level 2  that remov
 	return 1; // retuirng one to show that it removed succeffulyy 
 }
 
-static struct proc *fp_get_next_process(void){
+static struct proc *fp_get_next_process(void){ //level 2 helper function 
     struct proc *process;
     int priority;
     acquire(&fp_lock); //locking to safely access 
@@ -128,6 +133,90 @@ static struct proc *fp_get_next_process(void){
     return process; //returnign process to scheduler 
 }
 
+void hfs_enqueue(struct proc *process){ //helper function for (level 3) this function adds the procees to the hfs queue followed the fp queue
+	int priority = process->hfs_priority; 
+	acquire(&hfs_lock);
+	if(process->hfs_queued == 1){ // making sure process is alr in the hfs queue
+		release(&hfs_lock); //releasing the lock since process is in the hfs queue 
+		return;
+	}
+	process->hfs_nextprocess = 0; //pointer to th e next orocess
+	process->hfs_prevprocess = 0; // pointer to the previous process
+	if(hfs_pqueue[priority] == 0){ // checking if the priioryt has a process or not in the index
+		hfs_pqueue[priority] = process; // making the first process as head
+		hfs_pqueue_tail[priority] = process; // last process as tail 
+
+	} else { // means that queue has a process
+		hfs_pqueue_tail[priority]->hfs_nextprocess = process; //the last process is now the new process 
+		process->hfs_prevprocess=hfs_pqueue_tail[priority];
+		hfs_pqueue_tail[priority] = process; //updating the tail pointer since new proces is at the tail 
+	}
+	process->hfs_queued = 1; //added the process to queue so updating the variable to be 1
+	hfs_pqueue_proc[priority] = 1; // updating the status to say that it has a process in that index
+
+	release(&hfs_lock); //releasing the lock since done
+}
+
+int hfs_dequeue(struct proc *process){
+	int priority = process->hfs_priority;
+	acquire(&hfs_lock);
+	if(process->hfs_queued == 0){
+		release(&hfs_lock);
+		return 0;
+	}
+	if(process->hfs_prevprocess != 0){
+		process->hfs_prevprocess->hfs_nextprocess = process->hfs_nextprocess;
+	} else {
+		hfs_pqueue[priority] = process->hfs_nextprocess;
+	}
+	if(process->hfs_nextprocess != 0){
+        process->hfs_nextprocess->hfs_prevprocess =
+            process->hfs_prevprocess;
+    } else {
+        hfs_pqueue_tail[priority] = process->hfs_prevprocess;
+    }
+	process->hfs_nextprocess = 0;
+    process->hfs_prevprocess = 0;
+    process->hfs_queued = 0;
+	if(hfs_pqueue[priority] == 0){
+        hfs_pqueue_proc[priority] = 0;
+    }
+	release(&hfs_lock);
+	return 1;
+}
+
+static struct proc *hfs_get_next_process(void){
+	struct proc *process;
+	int priority;
+	acquire(&hfs_lock);
+	priority = -1;
+	for(int i = 0; i <= HFS_PRIO_MAX; i++){
+		if(hfs_pqueue_proc[i] == 1){
+			priority = i;
+			break;
+		}
+	}
+	if(priority == -1){
+		release(&hfs_lock);
+		return 0;
+	}
+	process = hfs_pqueue[priority];
+	hfs_pqueue[priority] = process->hfs_nextprocess;
+	if(hfs_pqueue[priority] == 0){
+		hfs_pqueue_tail[priority] = 0;
+		hfs_pqueue_proc[priority] = 0;
+	} else {
+		hfs_pqueue[priority]->hfs_prevprocess = 0;
+	}
+	process->hfs_nextprocess = 0;
+    process->hfs_prevprocess = 0;
+    process->hfs_queued = 0;
+
+    release(&hfs_lock);
+
+    return process;
+}
+
 // initialize the proc table.
 void
 procinit(void)
@@ -137,6 +226,7 @@ procinit(void)
 	initlock(&pid_lock, "nextpid");
 	initlock(&wait_lock, "wait_lock");
 	initlock(&fp_lock,"fp_lock"); //this allows us to access the priority queue safely (lvl2)
+	initlock(&hfs_lock, "hfs_lock"); // this allows us to access the hfs queue safely (lvl3)
 	for (p = proc; p < &proc[NPROC]; p++) {
 		initlock(&p->lock, "proc");
 		p->state  = UNUSED;
@@ -201,7 +291,7 @@ allocpid()
 static struct proc *
 allocproc(void)
 {
-	struct proc *p;
+	struct proc *p; 
 
 	for (p = proc; p < &proc[NPROC]; p++) {
 		acquire(&p->lock);
@@ -221,6 +311,12 @@ found:
 	p->fp_nextprocess = 0; 
 	p->fp_prevprocess = 0;
 	p->fp_queued = 0;
+	//added level 3 variables for the hfs queue (lvl3)
+	p->fp_hfs = 0; //(lvl 3) code
+	p->hfs_priority=0;
+	p->hfs_nextprocess = 0;
+	p->hfs_prevprocess=0;
+	p->hfs_queued =0;
 
 	// Allocate a trapframe page.
 	if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
@@ -267,6 +363,16 @@ freeproc(struct proc *p)
 	p->chan      = 0;
 	p->killed    = 0;
 	p->xstate    = 0;
+	//resetting variables for level 3
+	p->priority = 0;
+	p->fp_hfs = 0; 
+	p->fp_nextprocess = 0;
+	p->fp_prevprocess = 0;
+	p->fp_queued = 0;
+	p->hfs_priority = 0;
+	p->hfs_nextprocess = 0;
+	p->hfs_prevprocess = 0;
+	p->hfs_queued = 0;
 	p->state     = UNUSED;
 }
 
@@ -373,15 +479,18 @@ fork(void)
 	struct proc *np;
 	struct proc *p = myproc();
 	int parent;
+	int parent_fp;
 
 	acquire(&p->lock);
 	parent = p->priority; //setting the parent priority 
+	parent_fp = p->fp_hfs; //storing whther parent uses fp or hfs queue
 	release(&p->lock);
 
 	// Allocate process.
 	if ((np = allocproc()) == 0) { return -1; }
 
 	np->priority = parent; //setting child kernel priority to be same as parent priority
+	np->fp_hfs = parent_fp; //making the chold have the parent process type 
 
 	// Copy user memory from parent to child.
 	if (uvmcopy(p->pagetable, np->pagetable, p->sz) < 0) {
@@ -414,7 +523,13 @@ fork(void)
 
 	acquire(&np->lock);
 	np->state = RUNNABLE;
-	fp_enqueue(np); //added this for level 2 code(lvl2)
+	//fp_enqueue(np); //added this for level 2 code(lvl2)
+	if(np->fp_hfs == 1){ //added this for level 3 code checking if child is using a fp queue
+		fp_enqueue(np); // adding child to the fp queue
+	} else {
+		np->hfs_priority = 0; //setting the child as higherst HFS priority 
+		hfs_enqueue(np); //add child to HFS queue since its not a fp queue
+	}
 	release(&np->lock);
 
 	return pid;
@@ -551,6 +666,9 @@ scheduler(void)
 		// processes are waiting.
 		intr_on();
 		p = fp_get_next_process(); //added for level 2 code to make it in O(1) time 
+		if(p == 0){ 
+			p = hfs_get_next_process(); //if no fp process so checking the hfs proces queue 
+		}
 		if(p != 0){
 			acquire(&p->lock); //locking to access safe
 			if(p->state == RUNNABLE){ 
@@ -621,7 +739,12 @@ yield(void)
 	struct proc *p = myproc();
 	acquire(&p->lock);
 	p->state = RUNNABLE;
-	fp_enqueue(p);// level 2 code 
+	//fp_enqueue(p);// level 2 code 
+	if(p->fp_hfs == 1){ //lvl3 code to decide which process queue to use 
+        fp_enqueue(p);
+    } else {
+        hfs_enqueue(p);
+    }
 	sched();
 	release(&p->lock);
 }
@@ -691,8 +814,15 @@ wakeup(void *chan)
 	for (p = proc; p < &proc[NPROC]; p++) {
 		if (p != myproc()) {
 			acquire(&p->lock);
-			if (p->state == SLEEPING && p->chan == chan) { p->state = RUNNABLE; 
-				fp_enqueue(p);// level 2 code
+			if (p->state == SLEEPING && p->chan == chan) { 
+				p->state = RUNNABLE; //making the processs be run
+				//fp_enqueue(p);// level 2 code
+				if(p->fp_hfs == 1){ //lvl3 code checking which process type 
+					fp_enqueue(p); //adding process to back fo queue if fp 
+				} else {
+					p->hfs_priority = 0; //making ghe hfs process to be the highest priority 
+					hfs_enqueue(p);
+				}
 			 }
 			release(&p->lock);
 		}
