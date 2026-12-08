@@ -294,7 +294,9 @@ freeproc(struct proc *p)
 	if (p->trapframe) kfree((void *)p->trapframe);
 	p->trapframe = 0;
         p->pagetable_proc = 0;
-	if (p->pagetable) proc_freepagetable(p->pagetable, p->sz);
+	if (p->pagetable) {
+		proc_freepagetable(p->pagetable, p->sz);
+	}
 	p->pagetable = 0;
 	p->sz        = 0;
 	p->pid       = 0;
@@ -418,6 +420,12 @@ fork(void)
 		return -1;
 	}
 	np->sz = p->sz;
+	// child shares the parent's shared memory regions
+	if (shmfork(p, np) < 0) {
+		freeproc(np);
+		release(&np->lock);
+		return -1;
+	}
 
 	// copy saved user registers.
 	*(np->trapframe) = *(p->trapframe);
@@ -503,7 +511,7 @@ exit(int status)
 			p->ofile[fd] = 0;
 		}
 	}
-
+	shmcleanup(p, p->pagetable); //unmap all shared memory
 	begin_op();
 	iput(p->cwd);
 	if (p->fsroot != 0) {

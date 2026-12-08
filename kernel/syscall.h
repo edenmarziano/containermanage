@@ -20,6 +20,11 @@
 #define SYS_link 19
 #define SYS_mkdir 20
 #define SYS_close 21
+
 #define SYS_cm_create_and_enter 32
 #define SYS_cm_setroot 33
 #define SYS_cm_maxproc 34
+
+#define SYS_shm_get 28
+#define SYS_shm_rem 29
+
