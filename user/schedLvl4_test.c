@@ -2,16 +2,7 @@
 #include "kernel/stat.h"
 #include "user/user.h"
 
-void running(int ticks){  //function that allows us to keep the process running on the CPU for a set number of ticks
-    int start_tick = uptime(); //storing the tick count from the kernel
-    int end_tick = start_tick + ticks; //calculating the end of the tick count given the parameter of ticks
-    while(uptime() < end_tick){ //a whilel loop to keep spinning the clock til it reaches the end tick
-        //uptime returns the number of timer ticks count
-    }
-}
-
-int
-main(void)
+int main(void)
 {
 	printf("testingt to see which process runs first \n");
 	int p1[2];
