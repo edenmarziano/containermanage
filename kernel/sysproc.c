@@ -161,6 +161,7 @@ sys_prio_set(void){
     //level 2 code
 	//acquire(&found->lock); //locking beofre chaning priorirty 
 	//int remove_queue = fp_dequeue(found); //removing a process from the old queue if it was there before in queue (level 2)
+	acquire(&found->lock); 
 	if(found->fp_hfs == 1){ 
 		fp_dequeue(found);
 	} else {
