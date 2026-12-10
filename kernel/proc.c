@@ -650,7 +650,7 @@ fork(void)
 		return -1;
 	}
 	np->sz = p->sz;
-	// child shares the parent's shared memory regions
+	// child shares the parent's shared memory regions 
 	if (shmfork(p, np) < 0) {
 		freeproc(np);
 		release(&np->lock);
@@ -749,7 +749,7 @@ exit(int status)
 		}
 	}
 
-	shmcleanup(p, p->pagetable); //unmap all shared memory
+	shmcleanup(p, p->pagetable); // unmap all of this process's shared memory
 
 
 	muxcleanup(p); 
