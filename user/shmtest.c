@@ -527,7 +527,7 @@ static void test_fork_grandchild(void)
 }
 
 //child removes its copy; the parent's copy should keep working
-static voidtest_fork_child_rem(void)
+static void test_fork_child_rem(void)
 {
 	printf("fork: child's shm_rem does not affect the parent\n");
 	char *page = shm_get("fkr");
