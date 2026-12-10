@@ -142,6 +142,7 @@ UPROGS=\
 	$U/_schedLvl0_test\
 	$U/_schedLvl1_test\
 	$U/_schedLvl2_test\
+	$U/_schedLvl3_test\
 	$U/_schedLvl4_test\
 
 fs.img: mkfs/mkfs README $(UPROGS)
