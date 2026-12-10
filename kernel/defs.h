@@ -91,6 +91,8 @@ int  printf(char *, ...) __attribute__((format(printf, 1, 2)));
 void panic(char *) __attribute__((noreturn));
 void printfinit(void);
 
+extern struct spinlock wait_lock; // adding this so that we can access pointers to the parents lvl1 
+
 // proc.c
 int          cpuid(void);
 void         exit(int);
@@ -118,6 +120,7 @@ int          either_copyin(void *dst, int user_src, uint64 src, uint64 len);
 void         procdump(void);
 
 
+
 int cm_create_and_enter(void);
 int cm_maxproc(int);
 
@@ -128,6 +131,12 @@ int    shmrem(char *);
 void   shmcleanup(struct proc *, pagetable_t);
 int    shmfork(struct proc *, struct proc *);
 
+
+
+int fp_dequeue(struct proc*); // lvl 2 code helper functions
+void fp_enqueue(struct proc*); // lvl 2 code helper functions 
+int hfs_dequeue(struct proc*); //lvl3 code helper functions
+void hfs_enqueue(struct proc*); //lvl3 code helper functions 
 
 // swtch.S
 void swtch(struct context *, struct context *);

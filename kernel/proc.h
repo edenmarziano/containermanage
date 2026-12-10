@@ -122,6 +122,17 @@ struct proc {
 	int            killed; // If non-zero, have been killed
 	int            xstate; // Exit status to be returned to parent's wait
 	int            pid;    // Process ID
+	int priority; //priority
+	int fp_hfs; //this variable tells which type of process fp or hfs (lvl 3)
+
+	struct proc *fp_nextprocess; //in priority queue pointer to next process (lvl 2)
+	struct proc *fp_prevprocess; // in priority queue pointer to previous porcess (lvl 2)
+	int fp_queued; // variable stores if the process is in the queue or not (lvl2) 
+
+	int hfs_priority; //hfs priority (lvl 3)
+	struct proc *hfs_nextprocess; // variable for the next process in the HFS queue (lvl3)
+	struct proc *hfs_prevprocess; //variable for the prev process in the HFS queue (lvl3)
+	int hfs_queued; //variable stores if the process is in the HFS queue or not (lvl3)
 
 	// wait_lock must be held when using this:
 	struct proc *parent; // Parent process

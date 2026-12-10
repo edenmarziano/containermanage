@@ -122,6 +122,7 @@ extern uint64 sys_unlink(void);
 extern uint64 sys_link(void);
 extern uint64 sys_mkdir(void);
 extern uint64 sys_close(void);
+
 extern uint64 sys_mutex_create(void);
 extern uint64 sys_mutex_delete(void);
 extern uint64 sys_mutex_lock(void);
@@ -136,6 +137,9 @@ extern uint64 sys_cm_maxproc(void);
 
 extern uint64 sys_shm_get(void);
 extern uint64 sys_shm_rem(void);
+
+
+extern uint64 sys_prio_set(void);
 
 
 // An array mapping syscall numbers from syscall.h
@@ -158,6 +162,8 @@ static uint64 (*syscalls[])(void) = {
   [SYS_mutex_unlock] sys_mutex_unlock,
   [SYS_cv_wait] sys_cv_wait,
   [SYS_cv_signal] sys_cv_signal,
+  [SYS_prio_set] sys_prio_set,
+
 };
 
 void

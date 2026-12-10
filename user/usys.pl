@@ -38,6 +38,7 @@ entry("sleep");
 entry("uptime");
 
 
+
 entry("cm_create_and_enter");
 entry("cm_setroot");
 entry("cm_maxproc");
@@ -52,4 +53,7 @@ entry("mutex_lock");
 entry("mutex_unlock");
 entry("cv_wait");
 entry("cv_signal");
+
+
+entry("prio_set");
 

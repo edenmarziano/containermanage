@@ -151,8 +151,13 @@ UPROGS=\
 	$U/_muxlvl0\
 	$U/_muxlvl1\
 	$U/_muxlvl2\
-	$U/_muxlvl3
-
+	$U/_muxlvl3\
+	$U/_schedLvl0_test\
+	$U/_schedLvl1_test\
+	$U/_schedLvl2_test\
+	$U/_schedLvl3_test\
+	$U/_schedLvl4_test\
+	$U/_schedLvl5_test
 
 
 fs.img: mkfs/mkfs README $(UPROGS)

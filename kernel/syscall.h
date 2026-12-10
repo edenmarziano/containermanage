@@ -22,6 +22,7 @@
 #define SYS_close 21
 
 
+
 #define SYS_cm_create_and_enter 32
 #define SYS_cm_setroot 33
 #define SYS_cm_maxproc 34
@@ -36,4 +37,7 @@
 #define SYS_mutex_unlock 25 
 #define SYS_cv_wait 26
 #define SYS_cv_signal 27
+
+
+#define SYS_prio_set 30
 
