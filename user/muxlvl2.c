@@ -4,7 +4,7 @@
 #include "kernel/fcntl.h"
 #include "user/user.h"
 
-#define ROUNDS 5
+
 static int failures;
 
 static void check(char *name, int ok) {
@@ -48,8 +48,6 @@ static void setval(char *file, int v) {
 static void reset_files(void) {
     unlink("f_go");
     unlink("f_w");
-    unlink("f_turn");
-    unlink("f_pp");
 }
 
 

@@ -161,7 +161,7 @@ static void test_kill_in_cv_wait(void) {
     kill(pid);
     wait(&st); 
 
-    check("killed waiter before cv_wait", st == -1); 
+    check("killed waiter left cv_wait", st == -1); 
     check("mutex usable after waiter killed in cv_wait", mutex_lock(id) == 0 && cv_signal(id) == 0
     && mutex_unlock(id) == 0);
     close(p[0]);
