@@ -142,8 +142,15 @@ usertrap(void)
 	if (killed(p)) exit(-1);
 
 	// give up the CPU if this is a timer interrupt.
-	if (which_dev == 2) yield();
-
+	if (which_dev == 2) {
+		acquire(&p->lock); //code for lvl3 
+		if(p->fp_hfs == 0 && p->hfs_priority < HFS_PRIO_MAX){ //checking if its a HFS process queue and then also checking for valid poriority 
+			p->hfs_priority++; //increasing so that we can make the priority level be lower 
+			printf("HFS process %d now has a prioirty of %d", p->pid, p->hfs_priority);
+		}
+		release(&p->lock); 
+		yield();
+	}
 	usertrapret();
 }
 
@@ -219,7 +226,16 @@ kerneltrap()
 	}
 
 	// give up the CPU if this is a timer interrupt.
-	if (which_dev == 2 && myproc() != 0) yield();
+	if (which_dev == 2 && myproc() != 0){ 
+		struct proc *process = myproc(); //added theses lines for lvl 3 using smae logic as in usertrap()
+		acquire(&process->lock);
+		if(process->fp_hfs == 0 && process->hfs_priority < HFS_PRIO_MAX){
+			process->hfs_priority++;
+		}
+		release(&process->lock);
+		yield();
+
+	} 
 
 	// the yield() may have caused some traps to occur,
 	// so restore trap registers for use by kernelvec.S's sepc instruction.

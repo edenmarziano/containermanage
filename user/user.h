@@ -22,6 +22,7 @@ int   getpid(void);
 char *sbrk(int);
 int   sleep(int);
 int   uptime(void);
+
 int   mutex_create(char*);
 int   mutex_delete(int);
 int mutex_lock(int);
@@ -35,6 +36,9 @@ int cm_maxproc(int nproc);
 
 char *shm_get(char *);
 int   shm_rem(char *);
+
+
+int prio_set(int pid, int priority);
 
 
 // ulib.c

@@ -13,6 +13,7 @@
 #define MAXPATH 128               // maximum file path name
 #define USERSTACK 1               // user stack pages
 
+
 #define SHM_MAXNUM 32             // shared memory regions in the whole system
 #define SHM_NAMELEN 16            // max shared memory name length (including the 0)
 #define NOSHM 8                   // shared memory regions per process
@@ -20,4 +21,8 @@
 #define MUX_MAXNUM 32             // global mutexes 
 #define MUX_NAMELEN 16
 #define NOMUX       8             // per process mutex id's 
+
+
+#define SCHED_PRIO_MAX 15 //maximum priority level LVL 1
+#define HFS_PRIO_MAX 4 //max prioirty levels for HFS queue (level 3) 
 
